@@ -1,0 +1,295 @@
+.saf-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  font-family: inherit;
+}
+
+.saf-select.saf-select-auto {
+  width: auto;
+}
+
+.saf-select .saf-select-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  z-index: -1;
+}
+
+.saf-select .saf-select-trigger {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  min-height: 38px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #0f2942;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 41, 66, 0.04);
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+}
+
+.saf-select .saf-select-trigger:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: #cbd5e1;
+}
+
+.saf-select .saf-select-trigger:focus-visible,
+.saf-select .saf-select-trigger.is-open {
+  outline: none;
+  background: #ffffff;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.16);
+}
+
+.saf-select .saf-select-trigger.is-invalid {
+  border-color: #ef4444;
+}
+
+.saf-select .saf-select-trigger.is-invalid:focus-visible,
+.saf-select .saf-select-trigger.is-invalid.is-open {
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16);
+}
+
+.saf-select .saf-select-trigger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  background: #f1f5f9;
+}
+
+/* Variants */
+.saf-select.saf-select-white .saf-select-trigger {
+  background: #ffffff;
+}
+
+.saf-select.saf-select-soft .saf-select-trigger {
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+  color: #334155;
+}
+
+.saf-select.saf-select-soft .saf-select-trigger:hover:not(:disabled) {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+  color: #0f2942;
+}
+
+.saf-select.saf-select-soft .saf-select-trigger.is-open {
+  background: #ffffff;
+  border-color: #3b82f6;
+  color: #0f2942;
+}
+
+.saf-select.saf-select-pill .saf-select-trigger {
+  border-radius: 9999px;
+  padding: 7px 14px;
+  min-height: 34px;
+}
+
+/* Sizes */
+.saf-select.saf-select-sm .saf-select-trigger {
+  padding: 6px 11px;
+  min-height: 34px;
+  font-size: 12px;
+  border-radius: 9px;
+}
+
+.saf-select.saf-select-sm.saf-select-pill .saf-select-trigger {
+  border-radius: 9999px;
+  padding: 6px 13px;
+}
+
+.saf-select.saf-select-lg .saf-select-trigger {
+  padding: 11px 14px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.saf-select-leading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.saf-select-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saf-select-value.is-placeholder {
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.saf-select-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #64748b;
+  flex-shrink: 0;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.16s ease;
+}
+
+.saf-select-trigger.is-open .saf-select-chevron {
+  transform: rotate(180deg);
+  color: #2563eb;
+}
+
+/* Floating Dropdown Menu (Portaled to document.body) */
+.saf-select-menu {
+  position: fixed;
+  z-index: 100050;
+  padding: 6px;
+  background: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  border-radius: 12px;
+  box-shadow:
+    0 14px 34px -6px rgba(15, 41, 66, 0.15),
+    0 4px 12px -2px rgba(15, 41, 66, 0.07);
+  max-height: 268px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-family: inherit;
+  animation: safSelectFadeIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.saf-select-menu.is-upward {
+  animation: safSelectFadeInUp 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.saf-select-menu::-webkit-scrollbar {
+  width: 6px;
+}
+
+.saf-select-menu::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.saf-select-menu::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.saf-select-menu .saf-select-option {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #334155;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.saf-select-menu.saf-select-menu-sm .saf-select-option {
+  font-size: 12.5px;
+  padding: 7px 10px;
+}
+
+.saf-select-menu .saf-select-option:hover:not(:disabled),
+.saf-select-menu .saf-select-option.is-highlighted:not(:disabled) {
+  background: #f1f5f9;
+  color: #0f2942;
+}
+
+.saf-select-menu .saf-select-option.is-selected {
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.saf-select-menu .saf-select-option.is-selected:hover:not(:disabled),
+.saf-select-menu .saf-select-option.is-selected.is-highlighted:not(:disabled) {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.saf-select-menu .saf-select-option:disabled {
+  color: #94a3b8;
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.saf-select-option-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saf-select-check {
+  flex-shrink: 0;
+  color: #2563eb;
+  display: inline-flex;
+  align-items: center;
+}
+
+.saf-select-empty {
+  padding: 12px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+@keyframes safSelectFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes safSelectFadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

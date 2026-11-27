@@ -1,0 +1,637 @@
+/* ===================================================
+   DUY TAN UNIVERSITY (DTU) - STUDENT LOGIN & REGISTER
+   EXACT MATCH WITH DESIGN MOCKUP
+   =================================================== */
+
+.dtu-auth-wrapper {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #ffffff;
+  color: var(--text-heading);
+}
+
+/* 1. HEADER */
+.dtu-header {
+  padding: 16px 56px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #f1f5f9;
+  background-color: #ffffff;
+}
+
+.dtu-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+}
+
+.dtu-logo-svg {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+}
+
+.dtu-brand-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.dtu-brand-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #1e293b;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.dtu-brand-sub {
+  font-size: 0.74rem;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.dtu-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.dtu-nav-link {
+  font-size: 0.86rem;
+  color: #64748b;
+  text-decoration: none;
+  font-weight: 500;
+  transition: color 0.2s ease;
+}
+
+.dtu-nav-link:hover {
+  color: #1e293b;
+}
+
+.dtu-forum-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.86rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.dtu-forum-link:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+}
+
+.dtu-help-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  color: #1d4ed8;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.dtu-help-link:hover {
+  color: #1e40af;
+}
+
+.dtu-lang-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.dtu-lang-btn:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+/* 2. MAIN CONTAINER */
+.dtu-main {
+  flex: 1;
+  max-width: 1240px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 40px 32px 50px;
+  display: grid;
+  grid-template-columns: 1.08fr 1fr;
+  gap: 56px;
+  align-items: center;
+}
+
+/* 3. LEFT COLUMN (Hero Card) */
+.dtu-left-card {
+  background-color: var(--dtu-card-bg);
+  border-radius: 28px;
+  padding: 42px 38px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.04);
+}
+
+/* Faint concentric circular waves in top right */
+.dtu-contour-circles {
+  position: absolute;
+  top: -40px;
+  right: -40px;
+  width: 280px;
+  height: 280px;
+  pointer-events: none;
+  opacity: 0.65;
+}
+
+.dtu-left-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dtu-blue-primary);
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 16px;
+}
+
+.dtu-left-dash {
+  width: 18px;
+  height: 2.5px;
+  background-color: var(--dtu-blue-primary);
+  border-radius: 2px;
+}
+
+.dtu-left-title {
+  font-size: 2.35rem;
+  font-weight: 800;
+  color: #1e293b;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  margin-bottom: 14px;
+}
+
+.dtu-left-desc {
+  font-size: 0.94rem;
+  color: #64748b;
+  line-height: 1.6;
+  margin-bottom: 26px;
+}
+
+/* Building Image Card */
+.dtu-campus-card {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  height: 230px;
+  box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.15);
+  background: #1e293b;
+}
+
+.dtu-campus-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.dtu-campus-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(15, 23, 42, 0.88) 0%, rgba(15, 23, 42, 0.35) 60%, transparent 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 18px 20px;
+}
+
+.campus-quote-title {
+  color: #ffffff;
+  font-size: 0.98rem;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+.campus-quote-sub {
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+/* Bottom quote note */
+.dtu-left-quote-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+  font-size: 0.84rem;
+  color: #64748b;
+  font-weight: 500;
+}
+
+/* 4. RIGHT COLUMN (Authentication Form) */
+.dtu-right-col {
+  padding: 10px 16px;
+}
+
+.dtu-mode-switcher {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.dtu-mode-tab {
+  background: none;
+  border: none;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px 0;
+  position: relative;
+  transition: color 0.2s ease;
+}
+
+.dtu-mode-tab.active {
+  color: #1d4ed8;
+}
+
+.dtu-mode-tab.active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: #1d4ed8;
+  border-radius: 2px;
+}
+
+.dtu-role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--dtu-blue-badge-bg);
+  color: var(--dtu-blue-badge-text);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin-bottom: 12px;
+}
+
+.dtu-form-title {
+  font-size: 2.1rem;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+  margin-bottom: 6px;
+}
+
+.dtu-form-sub {
+  font-size: 0.92rem;
+  color: #64748b;
+  margin-bottom: 22px;
+}
+
+/* Quick Fill Banner */
+.quick-fill-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  margin-bottom: 18px;
+  font-size: 0.78rem;
+  color: #475569;
+}
+
+.quick-fill-btn {
+  background: #1d4ed8;
+  color: #ffffff;
+  border: none;
+  padding: 4px 9px;
+  border-radius: 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.quick-fill-btn:hover {
+  background: #1e40af;
+}
+
+/* Form inputs */
+.dtu-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.dtu-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dtu-label {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.dtu-input-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.dtu-input-icon {
+  position: absolute;
+  left: 14px;
+  color: #94a3b8;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+}
+
+.dtu-input, .dtu-select {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px 0 42px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-input);
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.92rem;
+  transition: all 0.2s ease;
+}
+
+.dtu-input.has-eye {
+  padding-right: 44px;
+}
+
+.dtu-plain-input { padding-left: 14px; }
+.dtu-success-banner { padding: 12px 14px; border-radius: 8px; background: #ecfdf5; color: #047857; margin-bottom: 16px; }
+
+.dtu-input:focus, .dtu-select:focus {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.dtu-input-box:focus-within .dtu-input-icon {
+  color: var(--dtu-blue-primary);
+}
+
+.dtu-eye-btn {
+  position: absolute;
+  right: 12px;
+  background: none;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+}
+
+.dtu-eye-btn:hover {
+  color: #475569;
+}
+
+.dtu-input-subtext {
+  font-size: 0.78rem;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.dtu-error-banner {
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fee2e2;
+  color: #dc2626;
+  font-size: 0.82rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+/* Checkbox & Forgot */
+.dtu-options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
+}
+
+.dtu-checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #475569;
+  font-size: 0.85rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.dtu-checkbox-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--dtu-blue-primary);
+  cursor: pointer;
+}
+
+.dtu-forgot-link {
+  background: none;
+  border: none;
+  color: var(--dtu-blue-primary);
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0;
+}
+
+.dtu-forgot-link:hover {
+  text-decoration: underline;
+}
+
+/* Primary Button */
+.dtu-submit-btn {
+  width: 100%;
+  height: 48px;
+  border-radius: 10px;
+  border: none;
+  background-color: var(--dtu-blue-primary);
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 4px 14px rgba(29, 78, 216, 0.25);
+  transition: all 0.2s ease;
+  margin-top: 6px;
+}
+
+.dtu-submit-btn:hover {
+  background-color: var(--dtu-blue-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(29, 78, 216, 0.35);
+}
+
+.dtu-submit-btn:active {
+  transform: translateY(0);
+}
+
+.dtu-submit-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Security Notice Box */
+.dtu-security-box {
+  background-color: var(--dtu-security-bg);
+  border: 1px solid #e0f2fe;
+  border-radius: 10px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.8rem;
+  color: #475569;
+  line-height: 1.45;
+  margin-top: 18px;
+}
+
+.dtu-security-icon {
+  color: var(--dtu-blue-primary);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* Bottom help row */
+.dtu-support-text {
+  text-align: center;
+  font-size: 0.84rem;
+  color: #64748b;
+  margin-top: 20px;
+}
+
+.dtu-support-text a, .dtu-support-text button {
+  color: var(--dtu-blue-primary);
+  font-weight: 700;
+  text-decoration: none;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+.dtu-support-text a:hover, .dtu-support-text button:hover {
+  text-decoration: underline;
+}
+
+/* 5. FOOTER */
+.dtu-footer {
+  padding: 24px 56px;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.8rem;
+  color: #94a3b8;
+  background-color: #ffffff;
+}
+
+.dtu-footer-links {
+  display: flex;
+  gap: 22px;
+}
+
+.dtu-footer-links a {
+  color: #94a3b8;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.dtu-footer-links a:hover {
+  color: #475569;
+}
+
+/* Responsive adjustments */
+@media (max-width: 1024px) {
+  .dtu-header, .dtu-footer {
+    padding: 16px 24px;
+  }
+  .dtu-main {
+    grid-template-columns: 1fr;
+    gap: 40px;
+    padding: 24px 20px 40px;
+  }
+  .dtu-left-card {
+    padding: 32px 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .dtu-header {
+    padding: 12px 16px;
+    gap: 10px;
+  }
+  .dtu-nav-actions {
+    gap: 10px;
+  }
+  .dtu-forum-link {
+    padding: 7px 9px;
+    font-size: 0.78rem;
+  }
+  .dtu-lang-btn {
+    padding: 6px 8px;
+  }
+  .dtu-lang-btn span {
+    display: none;
+  }
+  .dtu-nav-actions .dtu-nav-link {
+    display: none;
+  }
+  .dtu-left-title {
+    font-size: 1.85rem;
+  }
+  .dtu-form-title {
+    font-size: 1.7rem;
+  }
+  .dtu-footer {
+    flex-direction: column;
+    gap: 12px;
+    text-align: center;
+  }
+}

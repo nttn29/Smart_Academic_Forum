@@ -1,0 +1,63 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      DB_URL: ${DB_URL:-jdbc:sqlserver://host.docker.internal:1433;databaseName=SmartAcademicForumDB;encrypt=true;trustServerCertificate=true;sendStringParametersAsUnicode=true}
+      DB_USERNAME: ${DB_USERNAME:-saf_app}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      CHAT_JWT_SECRET: ${CHAT_JWT_SECRET:?Set CHAT_JWT_SECRET in .env}
+      JPA_DDL_AUTO: ${JPA_DDL_AUTO:-none}
+      CHAT_STORAGE_PATH: /app/chat-uploads
+      RESOURCE_STORAGE_PATH: /app/uploads
+      TESSDATA_PATH: /usr/share/tesseract-ocr/4.00/tessdata
+      TESSERACT_LANGUAGE: ${TESSERACT_LANGUAGE:-vie+eng}
+      CHAT_ALLOWED_ORIGINS: ${CHAT_ALLOWED_ORIGINS:-https://safcs173.me,https://www.safcs173.me,http://safcs173.me,http://www.safcs173.me,http://localhost:5173,http://127.0.0.1:5173}
+      AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL:-https://safcs173.me}
+      AUTH_REQUIRE_HTTPS: ${AUTH_REQUIRE_HTTPS:-false}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-${SMTP_USERNAME:-}}
+      SMTP_CONNECTION_TIMEOUT: ${SMTP_CONNECTION_TIMEOUT:-10000}
+      SMTP_READ_TIMEOUT: ${SMTP_READ_TIMEOUT:-15000}
+      SMTP_WRITE_TIMEOUT: ${SMTP_WRITE_TIMEOUT:-15000}
+      SMTP_STARTTLS_ENABLED: ${SMTP_STARTTLS_ENABLED:-true}
+      SMTP_STARTTLS_REQUIRED: ${SMTP_STARTTLS_REQUIRED:-true}
+      SMTP_SSL_ENABLED: ${SMTP_SSL_ENABLED:-false}
+      AZURE_BLOB_CONTAINER_SAS_URL: ${AZURE_BLOB_CONTAINER_SAS_URL:-}
+      GEMINI_API_URL: ${GEMINI_API_URL:-https://generativelanguage.googleapis.com/v1beta/models}
+      GEMINI_API_FORMAT: ${GEMINI_API_FORMAT:-auto}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3-flash-preview}
+      GEMINI_TEMPERATURE: ${GEMINI_TEMPERATURE:-0.3}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+      SAF_DEMO_ENABLED: ${SAF_DEMO_ENABLED:-false}
+      SAF_DEMO_STUDENT_EMAIL: ${SAF_DEMO_STUDENT_EMAIL:-}
+      SAF_DEMO_LECTURER_EMAIL: ${SAF_DEMO_LECTURER_EMAIL:-}
+      SAF_DEMO_ADMIN_EMAIL: ${SAF_DEMO_ADMIN_EMAIL:-}
+      SAF_DEMO_PASSWORD: ${SAF_DEMO_PASSWORD:-}
+    volumes:
+      - ./backend/uploads:/app/uploads
+      - ./backend/chat-uploads:/app/chat-uploads
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/subjects"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      backend:
+        condition: service_healthy

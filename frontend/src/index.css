@@ -1,0 +1,112 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 500;
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 700;
+  --font-weight-black: 700;
+  --color-dtu-navy: #0F2942;
+  --color-dtu-navy-dark: #0a1c2e;
+  --color-dtu-navy-light: #183a5c;
+  --color-dtu-red: #C8102E;
+  --color-dtu-red-dark: #a50d26;
+  --color-dtu-red-light: #fef2f2;
+  --color-dtu-blue: #2563EB;
+  --color-dtu-blue-dark: #1d4ed8;
+  --color-dtu-blue-light: #eff6ff;
+  --color-dtu-verified: #10B981;
+  --color-dtu-verified-bg: #ECFDF5;
+  --color-dtu-verified-border: #A7F3D0;
+  --color-page-bg: #F1F5F9;
+}
+
+:root {
+  --font-main: 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Space Grotesk', ui-monospace, SFMono-Regular, monospace;
+
+
+  /* Primary Palette from Mockup */
+  --dtu-blue-primary: #1d4ed8;
+  --dtu-blue-hover: #1e40af;
+  --dtu-blue-focus: #2563eb;
+  --dtu-blue-light: #eff6ff;
+  --dtu-blue-badge-bg: #eff6ff;
+  --dtu-blue-badge-text: #1d4ed8;
+
+  --dtu-card-bg: #f0f4fa;
+  --dtu-security-bg: #f0f7ff;
+
+  /* Text */
+  --text-heading: #0f172a;
+  --text-navy: #1e293b;
+  --text-body: #475569;
+  --text-muted: #64748b;
+  --text-faint: #94a3b8;
+
+  /* Borders & Inputs */
+  --border-subtle: #f1f5f9;
+  --border-input: #e2e8f0;
+  --border-focus: #2563eb;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 15px;
+}
+
+html,
+body {
+  min-height: 100%;
+  font-family: var(--font-main);
+  background-color: #ffffff;
+  color: var(--text-heading);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+b,
+strong {
+  font-weight: 600;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}

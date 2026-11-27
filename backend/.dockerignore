@@ -1,0 +1,9 @@
+target/
+target_test-classes/
+uploads/
+chat-uploads/
+.env
+.env.*
+.git/
+.idea/
+.vscode/

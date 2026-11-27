@@ -1,0 +1,22 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+
+# Build & compiled outputs
+target/
+backend/target/
+*.class
+
+# IDE & OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+.docker-cli/
+.maven-cache/
+*.log
+backend/*.log
+backend/.mvn/maven.config

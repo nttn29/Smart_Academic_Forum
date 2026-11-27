@@ -1,0 +1,224 @@
+.saf-notif-prompt {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 99990;
+  width: min(360px, calc(100vw - 28px));
+  padding: 15px 16px 14px;
+  border-radius: 16px;
+  border: 1px solid #dbe3ee;
+  background: #ffffff;
+  box-shadow: 0 18px 40px rgba(15, 41, 66, 0.18);
+  color: #0f2942;
+}
+
+.saf-notif-prompt__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.saf-notif-prompt__icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: #eff6ff;
+  color: #2563eb;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.saf-notif-prompt__copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.saf-notif-prompt__copy strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f2942;
+  line-height: 1.35;
+}
+
+.saf-notif-prompt__copy p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #475569;
+}
+
+.saf-notif-prompt__close {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #94a3b8;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+}
+
+.saf-notif-prompt__close:hover {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.saf-notif-prompt__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 13px;
+}
+
+.saf-notif-prompt__later,
+.saf-notif-prompt__allow {
+  padding: 7px 14px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.saf-notif-prompt__later {
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+}
+
+.saf-notif-prompt__later:hover {
+  background: #f8fafc;
+}
+
+.saf-notif-prompt__allow {
+  border: 1px solid #2563eb;
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.saf-notif-prompt__allow:hover {
+  background: #1d4ed8;
+}
+
+.saf-notif-stack {
+  position: fixed;
+  top: 76px;
+  right: 20px;
+  z-index: 99995;
+  width: min(340px, calc(100vw - 28px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.saf-notif-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 10px 12px;
+  border-radius: 14px;
+  border: 1px solid #dbe3ee;
+  background: #ffffff;
+  box-shadow: 0 14px 32px rgba(15, 41, 66, 0.16);
+}
+
+.saf-notif-card__body {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.saf-notif-card__badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #2563eb;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.saf-notif-card__badge.is-group {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.saf-notif-card__text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.saf-notif-card__text strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0f2942;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saf-notif-card__text span {
+  font-size: 12px;
+  color: #475569;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saf-notif-card__close {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #94a3b8;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+}
+
+.saf-notif-card__close:hover {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.saf-chat-notif-toggle {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #f8fafc;
+  color: #64748b;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.saf-chat-notif-toggle:hover {
+  background: #eff6ff;
+  color: #2563eb;
+  border-color: #bfdbfe;
+}
+
+.saf-chat-notif-toggle.is-on {
+  background: #eff6ff;
+  color: #2563eb;
+  border-color: #bfdbfe;
+}

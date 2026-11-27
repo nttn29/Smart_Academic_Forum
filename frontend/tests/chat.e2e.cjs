@@ -1,0 +1,83 @@
+const { chromium } = require('../../backend/target/ui-check/node_modules/playwright');
+const assert = require('node:assert/strict');
+const base = 'http://127.0.0.1:5173';
+const api = 'http://127.0.0.1:8080';
+async function main() {
+  const adminResponse = await fetch(api + '/api/admin/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: process.env.TEST_ADMIN_EMAIL, password: process.env.TEST_ADMIN_PASSWORD }) });
+  const { token } = await adminResponse.json();
+  const snapshot = await (await fetch(api + '/api/admin/bootstrap', { headers: { Authorization: 'Bearer ' + token } })).json();
+  const student = snapshot.users.find(user => user.code === process.env.TEST_STUDENT_A);
+  await fetch(api + '/api/admin/users/' + student.id + '/active', { method: 'PATCH', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ active: true }) });
+  const browser = await chromium.launch({ headless: true, executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+  const contextA = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const contextB = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const a = await contextA.newPage(), b = await contextB.newPage();
+  const errors = [];
+  for (const page of [a,b]) page.on('pageerror', error => errors.push(error.message));
+  const visible = locator => locator.filter({ visible: true }).first();
+  async function login(page, code) {
+    await page.goto(base + '/login', { waitUntil: 'domcontentloaded' });
+    await page.locator('#username').fill(code); await page.locator('#password').fill(process.env.TEST_ACCOUNT_PASSWORD);
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await page.waitForURL(base + '/');
+  }
+  try {
+    await login(a, process.env.TEST_STUDENT_A); await login(b, process.env.TEST_STUDENT_B);
+    await visible(a.getByRole('button', { name: 'Nhóm của tôi', exact: true })).click();
+    await a.getByRole('button', { name: 'Tạo nhóm học tập' }).click();
+    const title = 'E2E Group ' + Date.now();
+    const form = a.getByRole('form', { name: 'Tạo nhóm học tập' });
+    await form.getByLabel('Tên nhóm', { exact: true }).fill(title);
+    await form.getByLabel('Mã nhóm', { exact: true }).fill('E2E' + Date.now());
+    await form.getByLabel('Khoa / lớp', { exact: true }).fill('CNTT');
+    await form.getByLabel('Mô tả nhóm', { exact: true }).fill('Browser SQL Server integration');
+    await form.getByRole('button', { name: 'Tạo nhóm', exact: true }).click();
+    await a.getByText('Đã kết nối', { exact: true }).waitFor();
+    await visible(b.getByRole('button', { name: 'Nhóm của tôi', exact: true })).click();
+    await b.getByRole('button', { name: 'Vào không gian nhóm' }).first().click();
+    await b.getByRole('button', { name: 'Tham gia nhóm', exact: true }).click();
+    await b.getByText('Đã kết nối', { exact: true }).waitFor();
+    const draftA = a.getByPlaceholder('Nhập tin nhắn (Enter gửi, Shift+Enter xuống dòng)');
+    const draftB = b.getByPlaceholder('Nhập tin nhắn (Enter gửi, Shift+Enter xuống dòng)');
+    await draftB.fill('Browser realtime message');
+    await a.getByText('SQL Second đang nhập...', { exact: true }).waitFor();
+    await b.getByRole('button', { name: 'Gửi tin nhắn', exact: true }).click();
+    await a.getByText('Browser realtime message', { exact: true }).waitFor();
+    assert.equal(await b.getByText('Browser realtime message', { exact: true }).count(), 1);
+    await draftA.fill('Draft kept after offline');
+    await contextA.setOffline(true);
+    await a.getByText('Đang kết nối lại', { exact: true }).waitFor();
+    await new Promise(resolve => setTimeout(resolve, 650));
+    await draftB.fill('Message during offline');
+    await b.getByRole('button', { name: 'Gửi tin nhắn', exact: true }).click();
+    await contextA.setOffline(false);
+    await a.getByText('Message during offline', { exact: true }).waitFor({ timeout: 30000 });
+    assert.equal(await draftA.inputValue(), 'Draft kept after offline');
+    await new Promise(resolve => setTimeout(resolve, 650));
+    await b.locator('input[type=file][accept=".pdf,.png,.jpg,.jpeg,.docx"]').setInputFiles({ name: 'browser.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\nBrowser file bytes') });
+    await b.getByRole('button', { name: 'Gửi tin nhắn', exact: true }).click();
+    await a.getByText('browser.pdf', { exact: true }).waitFor();
+    const download = a.waitForEvent('download'); await a.getByRole('button').filter({ hasText: 'browser.pdf' }).click();
+    assert.equal((await download).suggestedFilename(), 'browser.pdf');
+    await a.screenshot({ path: 'target/ui-check/chat-desktop.png', fullPage: true });
+    await a.reload(); await visible(a.getByRole('button', { name: 'Nhóm của tôi', exact: true })).click();
+    await a.getByRole('button', { name: 'Vào không gian nhóm' }).first().click();
+    await a.getByText('Browser realtime message', { exact: true }).waitFor();
+    await a.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await a.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await a.screenshot({ path: 'target/ui-check/chat-mobile.png', fullPage: true });
+    await a.setViewportSize({ width: 1440, height: 1000 });
+    await a.getByRole('button', { name: 'Thành viên', exact: true }).click();
+    await a.getByRole('button', { name: 'Xóa', exact: true }).click();
+    await b.getByText('Bạn đã bị xóa khỏi nhóm.', { exact: true }).waitFor();
+    assert.equal(errors.length, 0, errors.join('\n'));
+    console.log('PASSED browser login, create/join group, typing, realtime, dedupe, offline draft/recovery, file upload/download, refresh, mobile overflow, membership revocation');
+  } catch (error) {
+    await a.screenshot({ path: 'target/ui-check/failure-a.png', fullPage: true });
+    await b.screenshot({ path: 'target/ui-check/failure-b.png', fullPage: true });
+    console.error('PAGE A', (await a.locator('body').innerText()).slice(-5000));
+    console.error('PAGE B', (await b.locator('body').innerText()).slice(-3000));
+    throw error;
+  } finally { await browser.close(); }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });
