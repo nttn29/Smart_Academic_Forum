@@ -12,6 +12,7 @@ public class DemoApplication {
 
 	public static void main(String[] args) {
 		loadDotEnv();
+		com.example.demo.diagnostics.SqlServerBootstrap.ensureDatabaseExists();
 		SpringApplication.run(DemoApplication.class, args);
 	}
 
