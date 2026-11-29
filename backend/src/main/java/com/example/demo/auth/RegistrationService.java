@@ -37,6 +37,10 @@ public class RegistrationService {
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     @Value("${auth.require-https:false}")
     private boolean requireHttps;
+    @Value("${auth.brevo-api-key:}")
+    private String brevoApiKey = "";
+    @Value("${auth.resend-api-key:}")
+    private String resendApiKey = "";
 
     public RegistrationService(JdbcTemplate jdbc, JavaMailSender mail,
             @Value("${auth.mail-from:}") String from, @Value("${auth.public-url:}") String publicUrl,
@@ -193,15 +197,25 @@ public class RegistrationService {
         jdbc.update("DELETE FROM account_verification_tokens WHERE account_id = ?", id);
         jdbc.update("INSERT INTO account_verification_tokens(account_id, token_hash, expires_at, sent_at) VALUES (?, ?, DATEADD(second, 90, CURRENT_TIMESTAMP), CURRENT_TIMESTAMP)",
                 id, otpHash(id, otp));
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(from);
-        message.setTo(email);
-        message.setSubject("Smart Academic Forum - Mã xác thực tài khoản");
-        message.setText("Mã OTP của bạn: " + otp + "\nMã gồm 6 chữ số, có hiệu lực 1 phút 30 giây và chỉ dùng một lần.\n"
+        String subject = "Smart Academic Forum - Mã xác thực tài khoản";
+        String body = "Mã OTP của bạn: " + otp + "\nMã gồm 6 chữ số, có hiệu lực 1 phút 30 giây và chỉ dùng một lần.\n"
                 + "Nhập mã tại: " + publicUrl.replaceAll("/+$", "") + "/verify-otp\n"
                 + ("LECTURER".equals(role)
                     ? "Tài khoản giảng viên do quản trị viên tạo. Nếu bạn không nhận ra yêu cầu, hãy liên hệ quản trị viên."
-                    : "Nếu bạn không đăng ký, hãy bỏ qua email này. Xác thực email không xác minh MSSV của bạn."));
+                    : "Nếu bạn không đăng ký, hãy bỏ qua email này. Xác thực email không xác minh MSSV của bạn.");
+        if (!trim(brevoApiKey).isBlank()) {
+            sendViaBrevo(email, subject, body);
+            return;
+        }
+        if (!trim(resendApiKey).isBlank()) {
+            sendViaResend(email, subject, body);
+            return;
+        }
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(from);
+        message.setTo(email);
+        message.setSubject(subject);
+        message.setText(body);
         try { mail.send(message); }
         catch (org.springframework.mail.MailAuthenticationException ex) {
             throw new OtpServiceException("OTP_SMTP_AUTH_FAILED",
@@ -213,9 +227,78 @@ public class RegistrationService {
         }
     }
 
+    private void sendViaBrevo(String toEmail, String subject, String textBody) {
+        String payload = "{\"sender\":{\"name\":\"Smart Academic Forum\",\"email\":\"" + jsonEscape(from) + "\"},"
+                + "\"to\":[{\"email\":\"" + jsonEscape(toEmail) + "\"}],"
+                + "\"subject\":\"" + jsonEscape(subject) + "\","
+                + "\"textContent\":\"" + jsonEscape(textBody) + "\"}";
+        sendHttpMail("Brevo", "https://api.brevo.com/v3/smtp/email", "api-key", trim(brevoApiKey), payload);
+    }
+
+    private void sendViaResend(String toEmail, String subject, String textBody) {
+        String sender = "Smart Academic Forum <" + from + ">";
+        String payload = "{\"from\":\"" + jsonEscape(sender) + "\","
+                + "\"to\":[\"" + jsonEscape(toEmail) + "\"],"
+                + "\"subject\":\"" + jsonEscape(subject) + "\","
+                + "\"text\":\"" + jsonEscape(textBody) + "\"}";
+        sendHttpMail("Resend", "https://api.resend.com/emails", "Authorization", "Bearer " + trim(resendApiKey), payload);
+    }
+
+    private void sendHttpMail(String provider, String url, String authHeader, String authValue, String jsonPayload) {
+        try {
+            var client = java.net.http.HttpClient.newBuilder()
+                    .connectTimeout(java.time.Duration.ofSeconds(10))
+                    .build();
+            var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
+                    .timeout(java.time.Duration.ofSeconds(15))
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json")
+                    .header(authHeader, authValue)
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString(jsonPayload, StandardCharsets.UTF_8))
+                    .build();
+            var response = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                org.slf4j.LoggerFactory.getLogger(getClass()).warn("{} API returned HTTP {}: {}", provider, response.statusCode(), response.body());
+                if (response.statusCode() == 401 || response.statusCode() == 403) {
+                    throw new OtpServiceException("OTP_SMTP_AUTH_FAILED",
+                            provider + " từ chối API key hoặc địa chỉ gửi (HTTP " + response.statusCode() + "). Kiểm tra lại API key và SMTP_FROM.", java.util.List.of());
+                }
+                throw new OtpServiceException("OTP_SMTP_DELIVERY_FAILED",
+                        "Không gửi được email OTP qua " + provider + " (HTTP " + response.statusCode() + ").", java.util.List.of());
+            }
+        } catch (OtpServiceException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            org.slf4j.LoggerFactory.getLogger(getClass()).warn("{} OTP mail delivery failed ({})", provider, ex.getClass().getSimpleName());
+            throw new OtpServiceException("OTP_SMTP_DELIVERY_FAILED",
+                    "Không kết nối được dịch vụ gửi email " + provider + ".", java.util.List.of());
+        }
+    }
+
+    private static String jsonEscape(String raw) {
+        if (raw == null) return "";
+        StringBuilder sb = new StringBuilder(raw.length() + 16);
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
+                    else sb.append(c);
+                }
+            }
+        }
+        return sb.toString();
+    }
+
     public void validateConfiguration() {
         var missing = new java.util.ArrayList<String>();
-        if (mail instanceof JavaMailSenderImpl smtp) {
+        boolean usesHttpProvider = !trim(brevoApiKey).isBlank() || !trim(resendApiKey).isBlank();
+        if (!usesHttpProvider && mail instanceof JavaMailSenderImpl smtp) {
             if (trim(smtp.getHost()).isBlank()) missing.add("SMTP_HOST");
             if (trim(smtp.getUsername()).isBlank()) missing.add("SMTP_USERNAME");
             if (trim(smtp.getPassword()).isBlank()) missing.add("SMTP_PASSWORD");

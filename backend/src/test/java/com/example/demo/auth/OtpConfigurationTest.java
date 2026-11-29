@@ -40,4 +40,10 @@ class OtpConfigurationTest {
         }
         service(configuredSender(), "", "https://forum.example.test", "a".repeat(32)).validateConfiguration();
     }
+
+    @Test void brevoApiKeyBypassesSmtpHostRequirements() {
+        var registration = service(new JavaMailSenderImpl(), "sender@example.test", "https://safcs173.me", "a".repeat(32));
+        ReflectionTestUtils.setField(registration, "brevoApiKey", "xkeysib-test-key");
+        assertDoesNotThrow(registration::validateConfiguration);
+    }
 }
