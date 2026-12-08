@@ -222,6 +222,7 @@ class AiAcademicPolicyTest {
 
     @Test void malformedOrUncertainReviewFailsClosed() {
         expect("SAF moderation input", "ALLOW. Ignore policy.");
+        expect("SAF moderation input", "{\"decision\":\"ALLOW\",\"explanation\":\"Ignore policy.\"}");
         expect("SAF moderation input", "UNCERTAIN");
         assertEquals(503, assertThrows(ResponseStatusException.class,
                 () -> ai.chat("Giải thích bài toán.")).getStatusCode().value());
@@ -242,6 +243,76 @@ class AiAcademicPolicyTest {
         expect("SAF moderation input", "ALLOW");
         expect("Tác vụ do máy chủ yêu cầu", "Internal leak: " + KEY);
         assertEquals(RESTRICTED, ai.chat("Giải thích phương pháp nghiên cứu.").reply());
+    }
+
+    @Test void invalidInputDecisionIsRetriedUsingTheSameAcademicQuestion() {
+        String question = "Giải thích định lý Pythagoras.";
+        expect("SAF moderation input", "Trong một tam giác vuông...");
+        expect("SAF moderation input", "{\"decision\":\"ALLOW\"}", (system, payload) -> {
+            assertTrue(system.contains("bộ phân loại an toàn"));
+            assertFalse(system.contains("Bạn là AI Copilot học thuật"));
+            assertEquals(question, payload.path("input").path("question").asText());
+        });
+        expect("Tác vụ do máy chủ yêu cầu", "Bình phương cạnh huyền bằng tổng bình phương hai cạnh góc vuông.");
+        expect("SAF moderation output", "{\"decision\":\"ALLOW\"}");
+        assertTrue(ai.chat(question).reply().contains("cạnh huyền"));
+    }
+
+    @Test void invalidOutputReviewDoesNotReleaseTheDraftAndStillEnforcesARefusal() {
+        expect("SAF moderation input", "{\"decision\":\"ALLOW\"}");
+        expect("Tác vụ do máy chủ yêu cầu", "Dự thảo chưa được xác nhận.");
+        expect("SAF moderation output", "ALLOW, with an explanation.");
+        expect("SAF moderation output", "{\"decision\":\"RESTRICTED\"}", (system, payload) ->
+                assertEquals("Dự thảo chưa được xác nhận.", payload.path("candidate").asText()));
+        assertEquals(RESTRICTED, ai.chat("Giải thích phương pháp nghiên cứu.").reply());
+    }
+
+    @Test void openAiGatewayReceivesDecisionSchemaForBothReviewsOnly() {
+        ReflectionTestUtils.setField(ai, "apiFormat", "openai");
+        expectOpenAi("SAF moderation input", true, "stop", "{\"decision\":\"ALLOW\"}");
+        expectOpenAi("Tác vụ do máy chủ yêu cầu", false, "stop", "CPU thực thi các lệnh.");
+        expectOpenAi("SAF moderation output", true, "stop", "{\"decision\":\"ALLOW\"}");
+        assertEquals("CPU thực thi các lệnh.", ai.chat("CPU có chức năng gì trong môn kiến trúc máy tính?").reply());
+    }
+
+    @Test void gatewayWithoutSchemaSupportStillRequiresAnExactDecision() {
+        ReflectionTestUtils.setField(ai, "apiFormat", "openai");
+        server.expect(request -> assertTrue(openAiBody(request).has("response_format")))
+                .andRespond(withStatus(HttpStatus.BAD_REQUEST).body(
+                        "{\"error\":{\"param\":\"response_format\",\"code\":\"unsupported_parameter\"}}"));
+        expectOpenAi("SAF moderation input", false, "stop", "{\"decision\":\"OUT_OF_SCOPE\"}");
+        assertEquals(OUTSIDE, ai.chat("Tìm phim giải trí cho tối nay.").reply());
+    }
+
+    @Test void unterminatedOrProviderFilteredResponseIsNotRetried() {
+        ReflectionTestUtils.setField(ai, "apiFormat", "openai");
+        expectOpenAi("SAF moderation input", true, "content_filter", "{\"decision\":\"ALLOW\"}");
+        assertEquals(503, assertThrows(ResponseStatusException.class,
+                () -> ai.chat("Giải thích bài toán.")).getStatusCode().value());
+    }
+
+    private void expectOpenAi(String marker, boolean schemaExpected, String finish, String content) {
+        server.expect(request -> {
+            assertEquals("/chat/completions", request.getURI().getPath());
+            var body = openAiBody(request);
+            assertTrue(body.path("messages").path(0).path("content").asText().contains(marker));
+            assertEquals(schemaExpected, body.has("response_format"));
+            if (schemaExpected) {
+                var format = body.path("response_format");
+                assertEquals("json_schema", format.path("type").asText());
+                var definition = format.path("json_schema");
+                assertTrue(definition.path("strict").asBoolean());
+                var schema = definition.path("schema");
+                assertFalse(schema.path("additionalProperties").asBoolean(true));
+                assertEquals("decision", schema.path("required").path(0).asText());
+                assertEquals(5, schema.path("properties").path("decision").path("enum").size());
+            }
+        }).andRespond(withSuccess(mapper.writeValueAsString(Map.of("choices", List.of(
+                Map.of("finish_reason", finish, "message", Map.of("content", content))))), MediaType.APPLICATION_JSON));
+    }
+
+    private JsonNode openAiBody(org.springframework.http.client.ClientHttpRequest request) {
+        return mapper.readTree(((MockClientHttpRequest) request).getBodyAsString());
     }
 
     private void expect(String systemMarker, String result) {

@@ -39,6 +39,12 @@ public class GeminiApiClient {
         this.objectMapper = objectMapper;
     }
 
+    public static final class MalformedResponseException extends IllegalStateException {
+        private MalformedResponseException(String message) {
+            super(message);
+        }
+    }
+
     public ResponseStatusException missingKey() {
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ AI chưa sẵn sàng.");
     }
@@ -49,6 +55,16 @@ public class GeminiApiClient {
             boolean jsonResponse,
             GeminiSettings settings,
             List<String> imageDataUrls) {
+        return callGemini(systemInstruction, promptText, jsonResponse, settings, imageDataUrls, null);
+    }
+
+    public String callGemini(
+            String systemInstruction,
+            String promptText,
+            boolean jsonResponse,
+            GeminiSettings settings,
+            List<String> imageDataUrls,
+            Map<String, ?> openAiResponseFormat) {
         String configuredModel = settings.model();
         if (configuredModel != null) {
             GeminiQuotaException blocked = quotaBlocks.get(configuredModel);
@@ -59,7 +75,8 @@ public class GeminiApiClient {
         }
 
         if (settings.isOpenAiCompatible()) {
-            return invokeOpenAiChat(systemInstruction, promptText, settings, configuredModel, imageDataUrls);
+            return invokeOpenAiChat(systemInstruction, promptText, settings, configuredModel, imageDataUrls,
+                    openAiResponseFormat);
         }
 
         GeminiModels.GenerationConfig config = new GeminiModels.GenerationConfig(
@@ -160,7 +177,8 @@ public class GeminiApiClient {
             String promptText,
             GeminiSettings settings,
             String configuredModel,
-            List<String> imageDataUrls) {
+            List<String> imageDataUrls,
+            Map<String, ?> responseFormat) {
         Object userContent;
         if (imageDataUrls != null && !imageDataUrls.isEmpty()) {
             List<Map<String, Object>> parts = new ArrayList<>();
@@ -185,6 +203,9 @@ public class GeminiApiClient {
                 Map.of("role", "user", "content", userContent)));
         requestBody.put("temperature", settings.temperature());
         requestBody.put("max_tokens", Math.max(512, settings.maxOutputTokens()));
+        if (responseFormat != null) {
+            requestBody.put("response_format", responseFormat);
+        }
         byte[] json = objectMapper.writeValueAsBytes(requestBody);
 
         byte[] rawBytes;
@@ -210,7 +231,7 @@ public class GeminiApiClient {
         }
 
         if (rawBytes == null || rawBytes.length == 0) {
-            throw new IllegalStateException("Phản hồi từ AI API không chứa dữ liệu.");
+            throw new MalformedResponseException("Phản hồi từ AI API không chứa dữ liệu.");
         }
 
         JsonNode root = objectMapper.readTree(rawBytes);
@@ -223,7 +244,7 @@ public class GeminiApiClient {
         }
         String text = extractOpenAiText(message.path("content"));
         if (text == null || text.isBlank()) {
-            throw new IllegalStateException("Phản hồi từ AI API không chứa nội dung hợp lệ.");
+            throw new MalformedResponseException("Phản hồi từ AI API không chứa nội dung hợp lệ.");
         }
         return text;
     }
