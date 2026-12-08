@@ -50,6 +50,11 @@ public class ResourceHubController {
     }
     @PatchMapping("/{id}") public ResourceDocumentDTO update(@PathVariable Long id, @RequestBody ResourceHubService.UpdateRequest body) { return service.update(id, body); }
     @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) public void hide(@PathVariable Long id) { service.hide(id); }
+    @DeleteMapping("/{id}/permanent")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id) {
+        service.delete(id);
+    }
     public record ReportRequest(String reason) {}
     @PostMapping("/{id}/report") @ResponseStatus(HttpStatus.CREATED)
     public void report(@PathVariable Long id, @RequestBody ReportRequest request) { service.report(id, request.reason()); }

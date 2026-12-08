@@ -4,6 +4,7 @@ import com.example.demo.auth.UserAccountService;
 import com.example.demo.chat.model.ChatAttachment;
 import com.example.demo.chat.service.ChatAttachmentService;
 import com.example.demo.chat.service.ChatService;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ContentDisposition;
@@ -113,7 +114,7 @@ public class LecturerGroupController {
             @RequestHeader(value = "Authorization", required = false) String authorization) {
         ChatAttachment file = files.downloadForLecturer(id, attachmentId, actor(authorization));
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(file.contentType))
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.originalFileName).build().toString())
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.originalFileName, StandardCharsets.UTF_8).build().toString())
                 .header("X-Content-Type-Options", "nosniff").body(files.content(file));
     }
 

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.example.demo.admin.data.AdminStore;
 import com.example.demo.student.auth.model.Student;
 import com.example.demo.student.auth.repository.StudentRepository;
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -14,7 +15,10 @@ import java.time.Duration;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.ContentDisposition;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -157,14 +161,28 @@ class ChatRealtimeIntegrationTest {
                 "{\"name\":\"Tài liệu\",\"code\":\"FILESIT\",\"description\":\"Chia sẻ\",\"faculty\":\"CNTT\",\"isPublic\":true}");
         long id = mapper.readTree(created.body()).path("id").asLong();
         assertEquals(200, call("POST", "/api/groups/" + id + "/join", c, null).statusCode());
-        byte[] pdf = "%PDF-1.4\nTest".getBytes(StandardCharsets.US_ASCII);
-        var uploaded = upload(id, a, "notes.pdf", pdf);
+        byte[] pdf;
+        try (var document = new PDDocument(); var bytes = new ByteArrayOutputStream()) {
+            document.addPage(new PDPage());
+            document.save(bytes);
+            pdf = bytes.toByteArray();
+        }
+        String filename = "Bài tập đại số – nhóm.pdf";
+        var uploaded = upload(id, a, filename, pdf);
         assertEquals(200, uploaded.statusCode(), uploaded.body());
-        long fileId = mapper.readTree(uploaded.body()).path("id").asLong();
+        var attachment = mapper.readTree(uploaded.body());
+        assertEquals(filename, attachment.path("name").asText());
+        long fileId = attachment.path("id").asLong();
         assertEquals(400, upload(id, a, "fake.pdf", "not a pdf".getBytes(StandardCharsets.US_ASCII)).statusCode());
         assertEquals(201, call("POST", "/api/groups/" + id + "/messages", a,
                 "{\"content\":\"\",\"clientMessageId\":\"file-message-123\",\"attachmentIds\":[" + fileId + "]}").statusCode());
-        assertEquals(200, call("GET", "/api/groups/" + id + "/attachments/" + fileId, c, null).statusCode());
+        String url = "http://localhost:" + port + "/api/groups/" + id + "/attachments/" + fileId;
+        var download = http.send(HttpRequest.newBuilder(URI.create(url)).header("Authorization", "Bearer " + c).GET().build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertEquals(200, download.statusCode());
+        assertArrayEquals(pdf, download.body());
+        String disposition = download.headers().firstValue("Content-Disposition").orElseThrow();
+        assertEquals(filename, ContentDisposition.parse(disposition).getFilename());
         assertEquals(204, call("POST", "/api/groups/" + id + "/leave", c, null).statusCode());
         assertEquals(403, call("GET", "/api/groups/" + id + "/attachments/" + fileId, c, null).statusCode());
     }
@@ -254,7 +272,7 @@ class ChatRealtimeIntegrationTest {
     private HttpResponse<String> upload(long groupId, String token, String name, byte[] data) throws Exception {
         String boundary = "chat-test-boundary";
         byte[] prefix = ("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + name
-                + "\"\r\nContent-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.US_ASCII);
+                + "\"\r\nContent-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.UTF_8);
         byte[] suffix = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.US_ASCII);
         byte[] body = new byte[prefix.length + data.length + suffix.length];
         System.arraycopy(prefix, 0, body, 0, prefix.length);

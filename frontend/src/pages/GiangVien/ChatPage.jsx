@@ -6,7 +6,7 @@ import { ChatAttachmentPreview, ChatAttachmentTile, ChatPlusMenu } from '../../c
 import { validateChatFile } from '../../components/chat/chatAttachmentUtils';
 import AccountAvatar from '../../components/common/AccountAvatar';
 import useGroupChat from '../Student/Nhom/useGroupChat';
-import { lecturerGroupApi } from '../../services/chatApi';
+import { createChatMessageId, lecturerGroupApi } from '../../services/chatApi';
 import { GroupLeaveModal, GroupMembersModal, GroupResourcesModal, GroupSettingsModal } from './LecturerGroupModals';
 import './LecturerChat.css';
 
@@ -80,8 +80,9 @@ function GroupThread({ group, onBack, onInvite, onGroupUpdated, onGroupLeft, onM
   const send = async (event) => {
     event.preventDefault();
     if ((!draft.trim() && !file) || sending) return;
-    retryId.current ||= crypto.randomUUID(); setSending(true); setError('');
+    setSending(true); setError('');
     try {
+      retryId.current ||= createChatMessageId();
       let attachment = uploaded;
       if (file && !attachment) {
         attachment = await lecturerGroupApi.upload(group.id, file, setUploadProgress);

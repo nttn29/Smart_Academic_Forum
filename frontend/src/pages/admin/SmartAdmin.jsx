@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Empty } from '../../components/admin/DungChung/ThanhPhanChung';
 import { adminApi } from '../../services/adminApi';
+import { deleteResourceDocument } from '../../services/apiFetch';
 import CaiDatHeThong from './Caidat/CaiDatHeThong';
 import HoSoCaNhan from './Hoso/HoSoCaNhan';
 import ThongBao from './Thongbao/ThongBao';
@@ -389,6 +390,10 @@ export default function SmartAdmin() {
               resourceId={resourceId}
               setResourceId={setResourceId}
               onToggleHidden={(id, value) => apply(() => adminApi.setDocumentHidden(id, value))}
+              onDelete={(id) => apply(async () => {
+                await deleteResourceDocument(id);
+                return adminApi.bootstrap();
+              })}
               resource={resource}
             />
           )}

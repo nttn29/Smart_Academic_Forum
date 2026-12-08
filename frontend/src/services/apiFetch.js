@@ -53,6 +53,17 @@ export async function aiMultipartRequest(path, formData, timeoutMs = 180000) {
   } finally { clearTimeout(timer); }
 }
 
+export async function deleteResourceDocument(id) {
+  const response = await apiFetch('/api/v1/resources/' + encodeURIComponent(id) + '/permanent', {
+    method: 'DELETE'
+  });
+  if (!response.ok) {
+    const error = await apiError(response, 'Không thể xóa tài liệu.');
+    error.status = response.status;
+    throw error;
+  }
+}
+
 export async function resourceFile(document, download = false, inline = false) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 90000);

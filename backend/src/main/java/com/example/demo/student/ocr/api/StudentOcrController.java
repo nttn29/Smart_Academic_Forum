@@ -25,13 +25,17 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 import javax.imageio.ImageIO;
 
+import com.sun.jna.Platform;
 import net.sourceforge.tess4j.Tesseract;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -153,14 +157,7 @@ public class StudentOcrController {
                 temporaryImage = File.createTempFile("student-ocr-", ".png");
                 ImageIO.write(processedImage, "png", temporaryImage);
 
-                Tesseract tesseract = new Tesseract();
-                tesseract.setDatapath(tessdata.getAbsolutePath());
-                tesseract.setLanguage(activeLanguage);
-                tesseract.setOcrEngineMode(1);
-                tesseract.setPageSegMode(3);
-                tesseract.setVariable("user_defined_dpi", "300");
-
-                String rawRecognized = tesseract.doOCR(temporaryImage);
+                String rawRecognized = recognizeImage(temporaryImage, tessdata, activeLanguage);
                 String cleaned = cleanRecognizedText(rawRecognized);
                 if (!cleaned.isBlank()) {
                     extractedText = cleaned;
@@ -633,6 +630,54 @@ public class StudentOcrController {
         return String.join("\n", cleanLines).trim();
     }
 
+    private String recognizeImage(File image, File tessdata, String activeLanguage) throws Exception {
+        if (Platform.isLinux()) {
+            return recognizeWithTesseractCommand(image.toPath(), tessdata.toPath(), activeLanguage);
+        }
+        Tesseract tesseract = new Tesseract();
+        tesseract.setDatapath(tessdata.getAbsolutePath());
+        tesseract.setLanguage(activeLanguage);
+        tesseract.setOcrEngineMode(1);
+        tesseract.setPageSegMode(3);
+        tesseract.setVariable("user_defined_dpi", "300");
+        return tesseract.doOCR(image);
+    }
+
+    static String recognizeWithTesseractCommand(Path image, Path tessdata, String activeLanguage)
+            throws IOException, InterruptedException {
+        Path output = Files.createTempFile("student-ocr-", ".txt");
+        Process process = null;
+        try {
+            process = new ProcessBuilder("tesseract", image.toString(), "stdout",
+                    "--tessdata-dir", tessdata.toAbsolutePath().toString(),
+                    "-l", activeLanguage, "--oem", "1", "--psm", "3", "--dpi", "300")
+                    .redirectOutput(output.toFile())
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            if (!process.waitFor(25, TimeUnit.SECONDS)) {
+                throw new IOException("Tesseract exceeded the 25-second recognition limit.");
+            }
+            if (process.exitValue() != 0) {
+                throw new IOException("Tesseract exited with code " + process.exitValue());
+            }
+            try (var reader = Files.newBufferedReader(output, StandardCharsets.UTF_8)) {
+                char[] text = new char[100_000];
+                int length = 0;
+                int read;
+                while (length < text.length && (read = reader.read(text, length, text.length - length)) != -1) {
+                    length += read;
+                }
+                return new String(text, 0, length);
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw interrupted;
+        } finally {
+            if (process != null && process.isAlive()) process.destroyForcibly();
+            Files.deleteIfExists(output);
+        }
+    }
+
     private String resolveAvailableLanguage(File tessdataDir, String requested) {
         String lang = (requested == null || requested.isBlank()) ? "vie+eng" : requested.trim();
         String[] parts = lang.split("\\+");
@@ -660,6 +705,15 @@ public class StudentOcrController {
         candidates.add(new File("backend/tessdata"));
         candidates.add(new File(System.getProperty("user.dir"), "tessdata"));
         candidates.add(new File(System.getProperty("user.dir"), "backend/tessdata"));
+        String prefix = System.getenv("TESSDATA_PREFIX");
+        if (prefix != null && !prefix.isBlank()) {
+            candidates.add(new File(prefix));
+            candidates.add(new File(prefix, "tessdata"));
+        }
+        candidates.add(new File("/usr/share/tesseract-ocr/4.00/tessdata"));
+        candidates.add(new File("/usr/share/tesseract-ocr/5/tessdata"));
+        candidates.add(new File("/usr/share/tesseract-ocr/tessdata"));
+        candidates.add(new File("/usr/share/tessdata"));
 
         for (File dir : candidates) {
             if (dir.exists() && dir.isDirectory()) {

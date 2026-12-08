@@ -1,4 +1,4 @@
-import { apiFetch, apiError, resourceFile, resourceDocument } from '../../../services/apiFetch';
+import { apiFetch, apiError, deleteResourceDocument, resourceFile, resourceDocument } from '../../../services/apiFetch';
 import React, { useEffect, useRef, useState } from 'react';
 import { Upload, X } from 'lucide-react';
 
@@ -286,10 +286,10 @@ export default function DocumentsView({
               if (!response.ok) throw new Error('Không thể cập nhật tài liệu.');
               const saved = resourceDocument(await response.json()); setDocuments(items => items.map(item => item.id === saved.id ? saved : item));
             }}
-            onHide={async document => {
-              const response = await apiFetch('/api/v1/resources/' + document.id, { method: 'DELETE' });
-              if (!response.ok) throw new Error('Không thể ẩn tài liệu.');
+            onDelete={async document => {
+              await deleteResourceDocument(document.id);
               setDocuments(items => items.filter(item => item.id !== document.id));
+              setReload(version => version + 1);
             }}
             onOpenPdfModal={openPreview}
             onOpenSummaryModal={onOpenSummaryModal}

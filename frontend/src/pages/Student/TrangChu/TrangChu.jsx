@@ -1,5 +1,5 @@
 import { apiFetch as fetch, resourceFile } from '../../../services/apiFetch.js';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 
 import ForumFooter from './ForumFooter';
 import ForumMainContent from './ForumMainContent';
@@ -8,6 +8,7 @@ import ForumToastList from './ForumToastList';
 import ForumViewRouter from './ForumViewRouter';
 import ChatNotificationManager from '../../../components/chat/ChatNotificationManager';
 import { directChatApi } from '../../../services/chatApi';
+import { postIdFromSearch } from '../../../utils/postPermalink';
 
 export default function ForumPage({ authRole, isAuthenticated, studentProfile, onProfileUpdate, onRequireLogin, onLogout }) {
   const [activeTab, setActiveTab] = useState(() => new URLSearchParams(window.location.search).has('invite') ? 'groups' : 'feed');
@@ -175,13 +176,47 @@ export default function ForumPage({ authRole, isAuthenticated, studentProfile, o
   const [currentDetailPost, setCurrentDetailPost] = useState(null);
   const [toasts, setToasts] = useState([]);
 
-  const addToast = (message, type = 'info') => {
+  const addToast = useCallback((message, type = 'info') => {
     const id = Date.now();
     setToasts((previousToasts) => [...previousToasts, { id, message, type }]);
     setTimeout(() => {
       setToasts((previousToasts) => previousToasts.filter((toast) => toast.id !== id));
     }, 4000);
-  };
+  }, []);
+
+  useEffect(() => {
+    let request;
+    const openLinkedPost = async () => {
+      request?.abort();
+      const postId = postIdFromSearch(window.location.search);
+      if (!postId) return;
+      const controller = new AbortController();
+      request = controller;
+      try {
+        const response = await fetch('/api/posts/' + postId, { signal: controller.signal });
+        if (!response.ok) {
+          throw new Error(response.status === 404
+            ? 'Bài viết không còn công khai hoặc bạn không có quyền xem.'
+            : 'Không thể mở bài viết từ liên kết.');
+        }
+        const post = await response.json();
+        if (controller.signal.aborted) return;
+        setOpenedFromOcr(false);
+        setCurrentDetailPost(post);
+        setIsPostDetailOpen(true);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        addToast(error.message || 'Không thể mở bài viết từ liên kết.', 'error');
+      }
+    };
+
+    openLinkedPost();
+    window.addEventListener('popstate', openLinkedPost);
+    return () => {
+      request?.abort();
+      window.removeEventListener('popstate', openLinkedPost);
+    };
+  }, [addToast]);
 
   const removeToast = (id) => {
     setToasts((previousToasts) => previousToasts.filter((toast) => toast.id !== id));
@@ -328,6 +363,11 @@ export default function ForumPage({ authRole, isAuthenticated, studentProfile, o
 
   const handleClosePostDetail = () => {
     setIsPostDetailOpen(false);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('post')) {
+      url.searchParams.delete('post');
+      window.history.replaceState(window.history.state, '', url);
+    }
     if (openedFromOcr) {
       setOpenedFromOcr(false);
       setIsOcrOpen(true);

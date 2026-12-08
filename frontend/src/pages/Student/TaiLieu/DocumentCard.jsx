@@ -5,7 +5,7 @@ import { CheckCircle, Download, Eye, FileText } from 'lucide-react';
 export default function DocumentCard({
   document,
   onUpdate,
-  onHide,
+  onDelete,
   onReport,
   onOpenPdfModal,
   onOpenSummaryModal,
@@ -17,17 +17,38 @@ export default function DocumentCard({
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(document.title);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const save = async event => {
     event.preventDefault(); setSaving(true);
     try { await onUpdate(document, title); setEditing(false); }
     catch (error) { onShowToast?.(error.message, 'error'); }
     finally { setSaving(false); }
   };
+  const deleteDocument = async () => {
+    if (deleting || !window.confirm('Xóa vĩnh viễn tài liệu này khỏi kho?')) return;
+    setDeleting(true);
+    try {
+      await onDelete(document);
+      onShowToast?.('Đã xóa tài liệu.', 'success');
+    } catch (error) {
+      onShowToast?.(error.message, 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="document-resource-card bg-white rounded-xl p-5 sm:p-6 border border-slate-200/80 shadow-sm hover:shadow-md transition-all">
       <button className="document-resource-report mb-2 text-xs text-slate-500" onClick={() => setReporting(value => !value)}>Báo cáo tài liệu</button>
       {reporting && <form className="mb-3 flex gap-2" onSubmit={async event => { event.preventDefault(); try { await onReport(document, reason); setReporting(false); setReason(''); onShowToast?.('Đã lưu báo cáo tài liệu.', 'success'); } catch (error) { onShowToast?.(error.message, 'error'); } }}><input aria-label="Lý do báo cáo tài liệu" required maxLength={2000} value={reason} onChange={event => setReason(event.target.value)} className="border rounded p-2 flex-1 min-w-0" /><button>Gửi báo cáo</button></form>}
-      {document.canManage && <div className="mb-3 flex gap-3 text-xs text-blue-700"><button onClick={() => setEditing(value => !value)}>Chỉnh sửa</button><button onClick={() => onHide(document).catch(error => onShowToast?.(error.message, 'error'))}>Ẩn tài liệu</button></div>}
+      {document.canManage && (
+        <div className="mb-3 flex gap-3 text-xs text-blue-700">
+          <button type="button" disabled={deleting} onClick={() => setEditing(value => !value)}>Chỉnh sửa</button>
+          <button type="button" className="text-red-700" disabled={deleting || saving} onClick={deleteDocument}>
+            {deleting ? 'Đang xóa…' : 'Xóa tài liệu'}
+          </button>
+        </div>
+      )}
       {editing && <form onSubmit={save} className="mb-3 flex gap-2"><input aria-label="Tên tài liệu mới" required maxLength={300} value={title} onChange={event => setTitle(event.target.value)} className="border rounded p-2 flex-1 min-w-0" /><button disabled={saving}>Lưu</button></form>}
       <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
         <div className="flex items-start gap-3.5 flex-1 min-w-0">

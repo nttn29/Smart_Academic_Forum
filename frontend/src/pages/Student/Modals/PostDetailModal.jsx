@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import AccountAvatar from '../../../components/common/AccountAvatar';
 import { ExternalLink, Eye, Share2, ThumbsUp, X, ArrowLeft } from 'lucide-react';
 import { extractPostLinks } from '../../../utils/postLinks';
+import { copyPostPermalink } from '../../../utils/postPermalink';
 
 import { currentUser } from '../Data/forumData';
 import CommentForm from './CommentForm';
@@ -624,9 +625,13 @@ export default function PostDetailModal({
 
             <button
               type="button"
-              onClick={() => {
-                navigator.clipboard?.writeText(window.location.href);
-                onShowToast?.('Đã sao chép liên kết câu hỏi!', 'info');
+              onClick={async () => {
+                try {
+                  await copyPostPermalink(post.id);
+                  onShowToast?.('Đã sao chép liên kết bài viết!', 'info');
+                } catch (error) {
+                  onShowToast?.(error.message, 'error');
+                }
               }}
               className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 font-medium cursor-pointer"
             >

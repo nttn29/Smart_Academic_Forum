@@ -1,5 +1,10 @@
 const token = () => window.sessionStorage.getItem('saf-chat-token');
 
+export function createChatMessageId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 async function chatRequest(prefix, path, options = {}, missingMessage = 'Vui lòng đăng nhập để sử dụng chat.') {
   const auth = token();
   if (!auth) throw new Error(missingMessage);
@@ -28,6 +33,7 @@ function uploadChatFile(url, file, onProgress) {
     body.append('file', file);
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);
+    xhr.timeout = 120000;
     xhr.setRequestHeader('Authorization', `Bearer ${auth}`);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress?.(Math.round((event.loaded * 100) / event.total));
@@ -35,10 +41,19 @@ function uploadChatFile(url, file, onProgress) {
     xhr.onload = () => {
       let result;
       try { result = JSON.parse(xhr.responseText || '{}'); } catch { result = {}; }
-      if (xhr.status >= 200 && xhr.status < 300) resolve(result);
-      else reject(new Error(result.detail || result.message || `Tải tệp thất bại (${xhr.status}).`));
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (Number.isSafeInteger(result?.id) && result.id > 0) resolve(result);
+        else reject(new Error('Máy chủ không trả mã tệp đính kèm. Vui lòng thử lại.'));
+        return;
+      }
+      if (xhr.status === 413) {
+        reject(new Error('Tệp đính kèm tối đa 8 MB.'));
+        return;
+      }
+      reject(new Error(result?.detail || result?.message || `Tải tệp thất bại (${xhr.status}).`));
     };
     xhr.onerror = () => reject(new Error('Mất kết nối khi tải tệp.'));
+    xhr.ontimeout = () => reject(new Error('Tải tệp quá thời gian chờ. Vui lòng thử lại.'));
     xhr.send(body);
   });
 }

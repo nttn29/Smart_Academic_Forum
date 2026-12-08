@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import AccountAvatar from '../../../components/common/AccountAvatar';
 import { Download, ExternalLink, Eye } from 'lucide-react';
 import { extractPostLinks } from '../../../utils/postLinks';
+import { copyPostPermalink } from '../../../utils/postPermalink';
 
 import PostActions from './PostActions';
 import PostOptionsMenu from './PostOptionsMenu';
@@ -63,10 +64,14 @@ export default function BaiVietCard({
     }
   };
 
-  const handleCopyLink = () => {
+  const handleCopyLink = async () => {
     setIsMenuOpen(false);
-    navigator.clipboard?.writeText(window.location.href);
-    if (onShowToast) onShowToast('Đã sao chép liên kết bài viết!', 'info');
+    try {
+      await copyPostPermalink(post.id);
+      onShowToast?.('Đã sao chép liên kết bài viết!', 'info');
+    } catch (error) {
+      onShowToast?.(error.message, 'error');
+    }
   };
 
   const { bodyText, links: referenceLinks } = extractPostLinks(post.content);

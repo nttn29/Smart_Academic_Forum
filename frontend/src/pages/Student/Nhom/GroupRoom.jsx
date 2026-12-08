@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Send } from 'lucide-react';
-import { chatApi } from '../../../services/chatApi';
+import { chatApi, createChatMessageId } from '../../../services/chatApi';
 import { ChatAttachmentPreview, ChatPlusMenu } from '../../../components/chat/ChatAttachmentControls';
 import { validateChatFile } from '../../../components/chat/chatAttachmentUtils';
 import useGroupChat from './useGroupChat';
@@ -128,8 +128,8 @@ export default function GroupRoom({ selectedGroup, setSelectedGroup, setGroups, 
     if (sending || (!draft.trim() && !file)) return;
     if (draft.length > 2000) return room.setError('Tin nhắn tối đa 2.000 ký tự.');
     setSending(true); room.setError('');
-    retryId.current ||= crypto.randomUUID();
     try {
+      retryId.current ||= createChatMessageId();
       let attachment = uploaded;
       if (file && !attachment) { attachment = await chatApi.upload(selectedGroup.id, file, setUploadProgress); setUploaded(attachment); }
       const message = await chatApi.send(selectedGroup.id, draft.trim(), retryId.current,

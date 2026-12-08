@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { resourceFile } from '../../../services/apiFetch';
-import { Eye, EyeOff, FileText } from 'lucide-react';
+import { Eye, EyeOff, FileText, Trash2 } from 'lucide-react';
 import { Card, Empty, SearchBox } from '../../../components/admin/DungChung/ThanhPhanChung';
 import CustomSelect from '../../../components/common/CustomSelect';
 
@@ -14,9 +14,21 @@ export default function TaiLieu({
   resourceId,
   setResourceId,
   onToggleHidden,
+  onDelete,
   resource,
 }) {
   const [fileError, setFileError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
+  const deleteDocument = async () => {
+    if (deleting || !window.confirm('Xóa vĩnh viễn tài liệu này khỏi kho?')) return;
+    setDeleting(true);
+    try {
+      await onDelete(resource.id);
+    } finally {
+      setDeleting(false);
+    }
+  };
   return (
     <>
       <div className="split-grid">
@@ -100,12 +112,13 @@ export default function TaiLieu({
               <dd>{resource.hidden ? 'Đang ẩn' : 'Đang hiển thị'}</dd>
             </div>
           </dl>
-          <button
-            className="primary full"
-            onClick={() => onToggleHidden(resource.id, !resource.hidden)}
-          >
-            {resource.hidden ? <Eye size={17} /> : <EyeOff size={17} />}{' '}
-            {resource.hidden ? 'Hiện tài liệu' : 'Ẩn tài liệu'}
+          {resource.hidden && (
+            <button type="button" className="primary full" disabled={deleting} onClick={() => onToggleHidden(resource.id, false)}>
+              <Eye size={17} /> Hiện tài liệu
+            </button>
+          )}
+          <button type="button" className="danger full" disabled={deleting} onClick={deleteDocument}>
+            <Trash2 size={17} /> {deleting ? 'Đang xóa…' : 'Xóa tài liệu'}
           </button>
           </> : <Empty text="Chưa có tài liệu." />}
         </Card>

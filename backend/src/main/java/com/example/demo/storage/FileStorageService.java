@@ -25,7 +25,9 @@ public class FileStorageService {
     private Path path(Area area, String key) {
         if (key == null || !key.matches("[A-Za-z0-9_.-]{1,100}")) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         Path resolved = root(area).resolve(key).normalize();
-        if (!resolved.startsWith(root(area))) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (resolved.equals(root(area)) || !resolved.startsWith(root(area))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
         return resolved;
     }
     public StoredFile save(Area area, MultipartFile file) throws IOException {

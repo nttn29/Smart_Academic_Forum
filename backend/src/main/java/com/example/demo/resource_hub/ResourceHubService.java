@@ -154,6 +154,29 @@ public class ResourceHubService {
         document.hidden = true; documents.save(document);
     }
     @Transactional
+    public void delete(Long id) {
+        Account.current();
+        ResourceDocument document = documents.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        requireOwner(document);
+
+        String key = document.storageKey;
+        if (key != null && !key.isBlank() && documents.countByStorageKey(key) == 1) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        storage.remove(Area.RESOURCE, key);
+                    } catch (IOException | ResponseStatusException error) {
+                        org.slf4j.LoggerFactory.getLogger(ResourceHubService.class)
+                                .warn("Could not remove the stored file for deleted resource {}", id, error);
+                    }
+                }
+            });
+        }
+        documents.delete(document);
+    }
+    @Transactional
     public void report(Long id, String reason) {
         require(id);
         if (reason == null || reason.isBlank() || reason.length() > 2000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);

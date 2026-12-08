@@ -7,6 +7,7 @@ import org.springframework.data.domain.*;
 
 public interface ResourceDocumentRepository extends JpaRepository<ResourceDocument, Long>, JpaSpecificationExecutor<ResourceDocument> {
     Optional<ResourceDocument> findByStorageKey(String key);
+    long countByStorageKey(String key);
     List<ResourceDocument> findByHiddenFalseAndStorageKeyIsNotNull(Pageable page);
     boolean existsBySubjectCode(String subjectCode);
     @Modifying
