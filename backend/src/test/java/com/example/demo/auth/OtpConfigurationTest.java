@@ -22,7 +22,7 @@ class OtpConfigurationTest {
         var error = assertThrows(OtpServiceException.class, () -> service(new JavaMailSenderImpl(), "", "", "").validateConfiguration());
         assertEquals("OTP_CONFIGURATION_MISSING", error.code());
         assertTrue(error.configuration().containsAll(java.util.List.of("SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM", "AUTH_PUBLIC_URL")));
-        var body = new AccountController(null, null, null).authError(error);
+        var body = new AccountController(null, null, null, null, null).authError(error);
         assertEquals(503, body.getStatusCode().value());
         assertEquals(error.code(), body.getBody().get("code"));
     }

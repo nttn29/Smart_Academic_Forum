@@ -27,11 +27,11 @@ class UserAccountServiceTest {
         jdbc = new JdbcTemplate(dataSource);
         jdbc.execute("CREATE TABLE user_accounts(id BIGINT PRIMARY KEY, email VARCHAR(255), role VARCHAR(20), password_hash VARCHAR(255), is_active BOOLEAN, status VARCHAR(32) DEFAULT 'ACTIVE', activated_at TIMESTAMP, last_login_at TIMESTAMP)");
         jdbc.execute("CREATE TABLE admin_users(account_id BIGINT, email VARCHAR(255), name VARCHAR(100), code VARCHAR(100), unit VARCHAR(100))");
-        jdbc.execute("CREATE TABLE students(account_id BIGINT, email VARCHAR(255), full_name VARCHAR(100), student_id VARCHAR(100), faculty VARCHAR(100))");
-        jdbc.execute("CREATE TABLE lecturers(account_id BIGINT, email VARCHAR(255), full_name VARCHAR(100), lecturer_code VARCHAR(100), faculty VARCHAR(100))");
+        jdbc.execute("CREATE TABLE students(account_id BIGINT, email VARCHAR(255), full_name VARCHAR(100), student_id VARCHAR(100), faculty VARCHAR(100), avatar_url VARCHAR(255))");
+        jdbc.execute("CREATE TABLE lecturers(account_id BIGINT, email VARCHAR(255), full_name VARCHAR(100), lecturer_code VARCHAR(100), faculty VARCHAR(100), avatar_url VARCHAR(255))");
         jdbc.update("INSERT INTO user_accounts(id,email,role,is_active) VALUES (1,'student@example.test','STUDENT',false), (2,'lecturer@example.test','LECTURER',false), (3,'admin@example.test','ADMIN',false), (4,'other@example.test','STUDENT',false)");
-        jdbc.update("INSERT INTO students VALUES (NULL,'student@example.test','Student','S1','Faculty')");
-        jdbc.update("INSERT INTO lecturers VALUES (2,'lecturer@example.test','Lecturer','L1','Faculty')");
+        jdbc.update("INSERT INTO students VALUES (NULL,'student@example.test','Student','S1','Faculty',NULL)");
+        jdbc.update("INSERT INTO lecturers VALUES (2,'lecturer@example.test','Lecturer','L1','Faculty',NULL)");
         jdbc.update("INSERT INTO admin_users(account_id,name,code,unit) VALUES (3,'Admin','A1','Faculty')");
         accounts = new UserAccountService(jdbc, new ChatTokenService(new ObjectMapper(), "test-signing-key-at-least-32-bytes"));
     }

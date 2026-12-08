@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { User, Lock, Eye, EyeOff, ArrowRight, ShieldCheck } from 'lucide-react';
 
-export default function LoginForm({ onLoginSuccess, onRegisterClick, onResendClick }) {
+export default function LoginForm({ onLoginSuccess, onRegisterClick, onResendClick, onForgotPassword }) {
   const [adminLogin, setAdminLogin] = useState(() => new URLSearchParams(window.location.search).get('role') === 'admin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -48,6 +48,7 @@ export default function LoginForm({ onLoginSuccess, onRegisterClick, onResendCli
         <div className="dtu-input-box"><span className="dtu-input-icon"><Lock size={18} /></span>
           <input id="login-password" className="dtu-input has-eye" type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required />
           <button type="button" className="dtu-eye-btn" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></div>
+      {!adminLogin && <button type="button" className="dtu-forgot-link" onClick={() => onForgotPassword(email)}>Quên mật khẩu?</button>}
       <button type="submit" className="dtu-submit-btn" disabled={loading}>{loading ? 'Đang xác thực...' : <>Đăng nhập <ArrowRight size={18} /></>}</button>
     </form>
     <div className="dtu-support-text">Chưa có tài khoản sinh viên? <button type="button" onClick={onRegisterClick}>Đăng ký</button></div>

@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -14,6 +15,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class UserAccountService {
+    private static final Pattern BCRYPT_HASH = Pattern.compile("^\\$2[aby]?\\$[0-9]{2}\\$[./A-Za-z0-9]{53}$");
+    private record Session(Instant expiresAt, String passwordHash) {}
     public record User(long id, String email, String role, String hash, boolean active, String status,
                        String name, String code, String faculty, String avatarUrl) {}
     public record Login(String token, String role, String email, String fullName, String studentId,
@@ -26,7 +29,7 @@ public class UserAccountService {
     private final JdbcTemplate jdbc;
     private final ChatTokenService tokens;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
-    private final Map<String, Instant> sessions = new ConcurrentHashMap<>();
+    private final Map<String, Session> sessions = new ConcurrentHashMap<>();
     private final AuthRateLimiter loginLimits = new AuthRateLimiter();
 
     public UserAccountService(JdbcTemplate jdbc, ChatTokenService tokens) {
@@ -71,14 +74,18 @@ public class UserAccountService {
                 || !password.equals(password.trim());
         User user = invalidWhitespace ? null : find("LOWER(a.email) = ? OR s.student_id = ? OR l.lecturer_code = ?",
                 identifier.toLowerCase(java.util.Locale.ROOT), identifier, identifier);
-        boolean passwordMatches = !invalidWhitespace && user != null && user.hash() != null &&
-                (password.equals(user.hash()) || encoder.matches(password, user.hash()));
+        String storedHash = user == null ? null : user.hash();
+        boolean usesBcrypt = storedHash != null && BCRYPT_HASH.matcher(storedHash).matches();
+        boolean passwordMatches = !invalidWhitespace && storedHash != null
+                && (usesBcrypt ? encoder.matches(password, storedHash) : password.equals(storedHash));
         if (user == null || !user.active() || !"ACTIVE".equals(user.status()) || !passwordMatches) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email, mã số hoặc mật khẩu không hợp lệ, hoặc tài khoản chưa kích hoạt.");
         }
-        if (!encoder.matches(password, user.hash())) {
+        if (!usesBcrypt) {
             try {
-                jdbc.update("UPDATE user_accounts SET password_hash = ? WHERE id = ?", encoder.encode(password), user.id());
+                String upgradedHash = encoder.encode(password);
+                if (jdbc.update("UPDATE user_accounts SET password_hash = ? WHERE id = ? AND password_hash = ?",
+                        upgradedHash, user.id(), storedHash) == 1) storedHash = upgradedHash;
             } catch (Exception ignored) {}
         }
         String role = user.role().toLowerCase(java.util.Locale.ROOT);
@@ -87,8 +94,9 @@ public class UserAccountService {
         }
         String token = tokens.issueAccount(user.id(), role);
         if (token == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "CHAT_JWT_SECRET chưa được cấu hình.");
-        sessions.entrySet().removeIf(entry -> !Instant.now().isBefore(entry.getValue()));
-        sessions.put(token, Instant.now().plusSeconds(28800));
+        Instant now = Instant.now();
+        sessions.entrySet().removeIf(entry -> !now.isBefore(entry.getValue().expiresAt()));
+        sessions.put(token, new Session(now.plusSeconds(28800), storedHash));
         jdbc.update("UPDATE user_accounts SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?", user.id());
         return new Login(token, role, user.email(), user.name() == null ? user.email() : user.name(),
                 user.code() == null ? user.email() : user.code(), user.faculty() == null ? "" : user.faculty(),
@@ -98,15 +106,19 @@ public class UserAccountService {
     public Account authenticate(String authorization) {
         if (authorization == null || !authorization.startsWith("Bearer ")) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         String token = authorization.substring(7);
-        Instant expiry = sessions.get(token);
+        Session session = sessions.get(token);
         var claims = tokens.claims(token);
-        if (expiry == null || !Instant.now().isBefore(expiry) || claims == null || !claims.path("account").asBoolean(false)) {
+        if (session == null || !Instant.now().isBefore(session.expiresAt()) || claims == null || !claims.path("account").asBoolean(false)) {
             sessions.remove(token);
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
         User user = find("a.id = ?", claims.path("sub").asLong());
         if (user == null || !user.active() || !"ACTIVE".equals(user.status()) || !user.role().equalsIgnoreCase(claims.path("role").asText())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        if (!session.passwordHash().equals(user.hash())) {
+            sessions.remove(token);
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
         return new Account(user.id(), user.code() == null ? user.email() : user.code(),
                 user.role().toLowerCase(java.util.Locale.ROOT), user.name() == null ? user.email() : user.name(),

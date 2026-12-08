@@ -481,6 +481,51 @@
   text-decoration: underline;
 }
 
+.dtu-forgot-link:disabled {
+  color: #64748b;
+  cursor: default;
+  text-decoration: none;
+}
+
+.dtu-form > .dtu-forgot-link {
+  align-self: flex-end;
+}
+
+.dtu-reset-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 24px;
+  border: 0;
+  border-radius: 16px;
+  color: #0f172a;
+  background: #fff;
+  box-shadow: 0 20px 48px rgb(15 23 42 / 22%);
+  overflow-y: auto;
+}
+
+.dtu-reset-dialog::backdrop {
+  background: rgb(15 23 42 / 60%);
+}
+
+.dtu-reset-dialog .dtu-form-title {
+  padding-right: 32px;
+}
+
+.dtu-reset-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #475569;
+  cursor: pointer;
+}
+
 /* Primary Button */
 .dtu-submit-btn {
   width: 100%;

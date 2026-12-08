@@ -49,3 +49,15 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_account_verification_
     CREATE UNIQUE INDEX ix_account_verification_setup_hash
         ON dbo.account_verification_tokens(setup_token_hash) WHERE setup_token_hash IS NOT NULL;
 GO
+IF OBJECT_ID('dbo.student_password_reset_tokens', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.student_password_reset_tokens (
+        account_id BIGINT NOT NULL PRIMARY KEY,
+        token_hash VARCHAR(64) NOT NULL,
+        sent_at DATETIME2 NOT NULL,
+        expires_at DATETIME2 NOT NULL,
+        consumed_at DATETIME2 NULL,
+        failed_attempts INT NOT NULL
+    );
+END;
+GO

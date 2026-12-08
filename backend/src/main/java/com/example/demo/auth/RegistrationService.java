@@ -203,6 +203,10 @@ public class RegistrationService {
                 + ("LECTURER".equals(role)
                     ? "Tài khoản giảng viên do quản trị viên tạo. Nếu bạn không nhận ra yêu cầu, hãy liên hệ quản trị viên."
                     : "Nếu bạn không đăng ký, hãy bỏ qua email này. Xác thực email không xác minh MSSV của bạn.");
+        sendOtpEmail(email, subject, body);
+    }
+
+    void sendOtpEmail(String email, String subject, String body) {
         if (!trim(brevoApiKey).isBlank()) {
             sendViaBrevo(email, subject, body);
             return;
@@ -258,7 +262,7 @@ public class RegistrationService {
                     .build();
             var response = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                org.slf4j.LoggerFactory.getLogger(getClass()).warn("{} API returned HTTP {}: {}", provider, response.statusCode(), response.body());
+                org.slf4j.LoggerFactory.getLogger(getClass()).warn("{} API returned HTTP {}", provider, response.statusCode());
                 if (response.statusCode() == 401 || response.statusCode() == 403) {
                     throw new OtpServiceException("OTP_SMTP_AUTH_FAILED",
                             provider + " từ chối API key hoặc địa chỉ gửi (HTTP " + response.statusCode() + "). Kiểm tra lại API key và SMTP_FROM.", java.util.List.of());
@@ -377,10 +381,15 @@ public class RegistrationService {
     }
 
     private String otpHash(long accountId, String otp) {
+        return otpHash("saf-otp", accountId, otp);
+    }
+
+    String otpHash(String purpose, long accountId, String otp) {
+        if (otpSecret.length < 32) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Cấu hình xác thực chưa sẵn sàng.");
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(otpSecret, "HmacSHA256"));
-            return HexFormat.of().formatHex(mac.doFinal(("saf-otp:" + accountId + ":" + otp).getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of().formatHex(mac.doFinal((purpose + ":" + accountId + ":" + otp).getBytes(StandardCharsets.UTF_8)));
         } catch (Exception ex) { throw new IllegalStateException(ex); }
     }
     private static String hash(String value) {
