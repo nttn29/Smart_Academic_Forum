@@ -1,6 +1,7 @@
 package com.example.demo.ai;
 
 import com.example.demo.ai.api.AiCopilotController;
+import com.example.demo.ai.dto.ChatRequest;
 import com.example.demo.ai.dto.ClassifyRequest;
 import com.example.demo.ai.dto.ClassifyResponse;
 import com.example.demo.ai.dto.ExtractKeywordsRequest;
@@ -8,11 +9,15 @@ import com.example.demo.ai.dto.ExtractKeywordsResponse;
 import com.example.demo.ai.dto.SummarizeRequest;
 import com.example.demo.ai.dto.SummarizeResponse;
 import com.example.demo.ai.service.AiCopilotService;
+import com.example.demo.auth.Account;
 import tools.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -26,10 +31,8 @@ class AiCopilotControllerTest {
 
     @BeforeEach
     void setUp() {
-        RestClient restClient = RestClient.builder()
-                .requestFactory(new SimpleClientHttpRequestFactory())
-                .baseUrl("https://generativelanguage.googleapis.com/v1beta/models")
-                .build();
+        authenticate(1L);
+        RestClient restClient = RestClient.builder().baseUrl("http://127.0.0.1").build();
         ObjectMapper objectMapper = new ObjectMapper();
         AiCopilotService aiCopilotService = new AiCopilotService(restClient, objectMapper) {
             @Override
@@ -48,6 +51,43 @@ class AiCopilotControllerTest {
             }
         };
         controller = new AiCopilotController(aiCopilotService, null);
+    }
+
+    @AfterEach
+    void clearAccount() {
+        RequestContextHolder.resetRequestAttributes();
+    }
+
+    private static void authenticate(Long id) {
+        var servletRequest = new MockHttpServletRequest();
+        servletRequest.setAttribute("account", new Account(id, "SV001", "student", "Fixture", null, null));
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(servletRequest));
+    }
+
+    @Test
+    void requiresAuthenticationAtAllAiEntryPoints() {
+        clearAccount();
+        assertEquals(401, assertThrows(ResponseStatusException.class, () -> controller.summarize(null)).getStatusCode().value());
+        assertEquals(401, assertThrows(ResponseStatusException.class, () -> controller.classify(null)).getStatusCode().value());
+        assertEquals(401, assertThrows(ResponseStatusException.class, () -> controller.extractKeywords(null)).getStatusCode().value());
+        assertEquals(401, assertThrows(ResponseStatusException.class, () -> controller.chat(null)).getStatusCode().value());
+        assertEquals(401, assertThrows(ResponseStatusException.class,
+                () -> controller.chatWithAttachment(null, "", null)).getStatusCode().value());
+    }
+
+    @Test
+    void rejectsOversizedQuestionBeforeDispatch() {
+        var question = new ChatRequest("a".repeat(8001), null, List.of(), null);
+        assertEquals(413, assertThrows(ResponseStatusException.class, () -> controller.chat(question)).getStatusCode().value());
+    }
+
+    @Test
+    void limitsCallsPerAccount() {
+        var request = new ClassifyRequest("Bài tập Java");
+        for (int i = 0; i < 12; i++) assertNotNull(controller.classify(request));
+        assertEquals(429, assertThrows(ResponseStatusException.class, () -> controller.classify(request)).getStatusCode().value());
+        authenticate(2L);
+        assertNotNull(controller.classify(request));
     }
 
     @Test

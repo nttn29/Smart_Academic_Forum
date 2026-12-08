@@ -119,7 +119,13 @@ public class ResourceHubService {
     @Transactional(readOnly = true)
     public List<String> documentPages(Long id) {
         ResourceDocument document = require(id);
-        return previews.pages(document.storageKey, document.fileName, document.contentType);
+        if (document.hidden || document.storageKey.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        if (document.fileSize != null && document.fileSize > 8L * 1024 * 1024) {
+            throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "Tài liệu vượt quá 8 MB để Copilot đọc.");
+        }
+        return previews.pages(document.storageKey, document.fileName, document.contentType, 100_000);
     }
     @Transactional
     public FileResult download(Long id) {

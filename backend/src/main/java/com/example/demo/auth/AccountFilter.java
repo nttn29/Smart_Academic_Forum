@@ -23,6 +23,7 @@ public class AccountFilter extends OncePerRequestFilter {
         boolean protectedRoute = forum && (!"GET".equals(request.getMethod()) || path.endsWith("/verifications") || path.endsWith("/mine"))
                 || lecturerProfileRoute
                 || path.startsWith("/api/notifications")
+                || path.startsWith("/api/ai/")
                 || path.startsWith("/api/subjects") && !"GET".equals(request.getMethod())
                 || path.equals("/api/auth/me") || path.equals("/api/auth/account/logout") || path.startsWith("/api/resources") || path.startsWith("/api/v1/resources")
                 || path.equals("/api/student/profile") || path.equals("/api/student/update-profile");
@@ -53,7 +54,7 @@ public class AccountFilter extends OncePerRequestFilter {
                 response.getWriter().write("{\"message\":\"Đăng nhập hoặc quyền truy cập không hợp lệ.\"}");
                 return;
             }
-            // For public / non-protected routes (e.g. /api/posts, /api/subjects, /api/lecturers, /api/ai/*),
+            // For public / non-protected routes (e.g. /api/posts, /api/subjects, /api/lecturers),
             // an expired or invalid token should not block access.
             chain.doFilter(request, response);
             return;

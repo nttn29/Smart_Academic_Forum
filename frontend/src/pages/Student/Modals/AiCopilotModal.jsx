@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, FileText, History, Image as ImageIcon, Plus, RefreshCw, Send, X } from 'lucide-react';
 import { aiMultipartRequest, aiRequest } from '../../../services/apiFetch';
+import {
+  attachmentContextForHistory, copilotHistoryKey, copilotRecentHistory, loadCopilotHistory, MAX_SAVED_CHATS,
+  saveCopilotHistory
+} from '../../../services/copilotHistory';
 
 const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'];
@@ -20,9 +24,12 @@ import CopilotHistoryList from './CopilotHistoryList';
 import CopilotMessageList from './CopilotMessageList';
 import CopilotPromptList from './CopilotPromptList';
 
-const HISTORY_STORAGE_KEY = 'saf_copilot_chat_history';
+export default function AiCopilotModal(props) {
+  const historyKey = copilotHistoryKey(sessionStorage);
+  return <AccountCopilotModal key={historyKey ?? 'guest'} historyKey={historyKey} {...props} />;
+}
 
-export default function AiCopilotModal({ isOpen, onClose }) {
+function AccountCopilotModal({ isOpen, onClose, historyKey }) {
   const [messages, setMessages] = useState([initialCopilotMessage]);
   const [inputVal, setInputVal] = useState('');
   const [isThinking, setIsThinking] = useState(false);
@@ -32,24 +39,24 @@ export default function AiCopilotModal({ isOpen, onClose }) {
   const [isAttachMenuOpen, setIsAttachMenuOpen] = useState(false);
   const [attachedFile, setAttachedFile] = useState(null);
   const [activeFileContext, setActiveFileContext] = useState(null);
-  const [currentChatId, setCurrentChatId] = useState(() => Date.now().toString());
+  const [currentChatId, setCurrentChatId] = useState(() => crypto.randomUUID());
 
   const attachMenuRef = useRef(null);
   const imageInputRef = useRef(null);
   const docInputRef = useRef(null);
 
-  // Lấy lịch sử hội thoại đã lưu từ localStorage
-  const [chatHistory, setChatHistory] = useState(() => {
-    try {
-      const stored = localStorage.getItem(HISTORY_STORAGE_KEY);
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  });
-
+  const [chatHistory, setChatHistory] = useState(() => loadCopilotHistory(localStorage, historyKey));
+  const chatHistoryRef = useRef(chatHistory);
   const messagesEndRef = useRef(null);
-  const msgIdCounter = useRef(1);
+  const requestEpoch = useRef(0);
+  const pendingRequest = useRef(false);
+
+  const invalidateRequest = useCallback(() => {
+    requestEpoch.current += 1;
+    pendingRequest.current = false;
+  }, []);
+
+  useEffect(() => invalidateRequest, [invalidateRequest]);
 
   useEffect(() => {
     if (!isHistoryOpen) {
@@ -57,52 +64,40 @@ export default function AiCopilotModal({ isOpen, onClose }) {
     }
   }, [messages, isThinking, isHistoryOpen]);
 
-  // Lưu lịch sử hội thoại vào localStorage
-  const saveChatHistory = useCallback((newHistory) => {
-    setChatHistory(newHistory);
-    try {
-      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(newHistory));
-    } catch { }
-  }, []);
+  const saveChatHistory = useCallback((nextHistory) => {
+    if (copilotHistoryKey(sessionStorage) !== historyKey) return;
+    const recent = nextHistory.slice(0, MAX_SAVED_CHATS);
+    chatHistoryRef.current = recent;
+    setChatHistory(recent);
+    saveCopilotHistory(localStorage, historyKey, recent);
+  }, [historyKey]);
 
-  // Tự động lưu / cập nhật hội thoại hiện tại vào danh sách lịch sử
-  const autoSaveCurrentChat = useCallback(
-    (updatedMessages) => {
-      const msgs = updatedMessages || messages;
-      const userMsgs = msgs.filter((m) => m.sender === 'user');
-      if (userMsgs.length === 0) return;
+  const autoSaveCurrentChat = useCallback((updatedMessages = messages, context = activeFileContext) => {
+    const firstMessage = updatedMessages.find((message) => message.sender === 'user');
+    if (!firstMessage) return;
 
-      const firstText = userMsgs[0]?.text?.trim() || 'Cuộc trò chuyện mới';
-      const title = firstText.length > 55 ? firstText.slice(0, 52) + '...' : firstText;
-      const timeDisplay =
-        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
-        ' • ' +
-        new Date().toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
-
-      setChatHistory((prev) => {
-        const existingIdx = prev.findIndex((c) => String(c.id) === String(currentChatId));
-        const updatedChat = {
-          id: currentChatId,
-          title,
-          timeDisplay,
-          messages: msgs,
-          updatedAt: new Date().toISOString()
-        };
-
-        const updated = existingIdx >= 0
-          ? prev.map((c, i) => (i === existingIdx ? updatedChat : c))
-          : [updatedChat, ...prev];
-
-        try {
-          localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(updated));
-        } catch { }
-        return updated;
-      });
-    },
-    [messages, currentChatId]
-  );
+    const firstText = firstMessage.text?.trim() || 'Cuộc trò chuyện mới';
+    const title = firstText.length > 55 ? firstText.slice(0, 52) + '...' : firstText;
+    const now = new Date();
+    const timeDisplay =
+      now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
+      ' • ' + now.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+    const updatedChat = {
+      id: currentChatId,
+      title,
+      timeDisplay,
+      messages: updatedMessages.map((message) => message.attachment
+        ? { ...message, attachment: { ...message.attachment, previewUrl: null } }
+        : message),
+      attachmentContext: attachmentContextForHistory(context),
+      updatedAt: now.toISOString()
+    };
+    const previous = chatHistoryRef.current.filter((chat) => chat.id !== currentChatId);
+    saveChatHistory([updatedChat, ...previous]);
+  }, [activeFileContext, currentChatId, messages, saveChatHistory]);
 
   const resetActiveChat = useCallback(() => {
+    invalidateRequest();
     setMessages([initialCopilotMessage]);
     setInputVal('');
     setIsThinking(false);
@@ -111,8 +106,8 @@ export default function AiCopilotModal({ isOpen, onClose }) {
     setAttachedFile(null);
     setActiveFileContext(null);
     setIsAttachMenuOpen(false);
-    setCurrentChatId(Date.now().toString());
-  }, []);
+    setCurrentChatId(crypto.randomUUID());
+  }, [invalidateRequest]);
 
   useEffect(() => {
     if (!isAttachMenuOpen) return undefined;
@@ -158,8 +153,11 @@ export default function AiCopilotModal({ isOpen, onClose }) {
 
     if (kind === 'image') {
       const reader = new FileReader();
+      setAttachedFile(baseAttachment);
       reader.onload = (loadEvent) => {
-        setAttachedFile({ ...baseAttachment, previewUrl: loadEvent.target?.result || null });
+        setAttachedFile((current) => current?.file === file
+          ? { ...current, previewUrl: loadEvent.target?.result || null }
+          : current);
       };
       reader.readAsDataURL(file);
     } else {
@@ -179,31 +177,38 @@ export default function AiCopilotModal({ isOpen, onClose }) {
     (selectedChat) => {
       if (!selectedChat) return;
 
-      if (String(currentChatId) !== String(selectedChat.id)) {
-        autoSaveCurrentChat();
+      if (String(currentChatId) === String(selectedChat.id)) {
+        setIsHistoryOpen(false);
+        return;
       }
-
-      setMessages(Array.isArray(selectedChat.messages) ? selectedChat.messages : [initialCopilotMessage]);
+      autoSaveCurrentChat();
+      invalidateRequest();
+      setIsThinking(false);
+      setIsAnalyzingAttachment(false);
+      setAttachedFile(null);
+      setInputVal('');
+      setIsAttachMenuOpen(false);
+      setMessages(selectedChat.messages);
       setCurrentChatId(selectedChat.id);
-      setActiveFileContext(null);
+      setActiveFileContext(attachmentContextForHistory(selectedChat.attachmentContext));
       setError('');
       setIsHistoryOpen(false);
     },
-    [currentChatId, autoSaveCurrentChat]
+    [currentChatId, autoSaveCurrentChat, invalidateRequest]
   );
 
   // 3. CHỨC NĂNG: XÓA 1 CUỘC TRÒ CHUYỆN
   const handleDeleteChat = useCallback(
     (chatIdToDelete, event) => {
       event?.stopPropagation();
-      const nextHistory = chatHistory.filter((c) => String(c.id) !== String(chatIdToDelete));
+      const nextHistory = chatHistoryRef.current.filter((c) => String(c.id) !== String(chatIdToDelete));
       saveChatHistory(nextHistory);
 
       if (String(currentChatId) === String(chatIdToDelete)) {
         resetActiveChat();
       }
     },
-    [chatHistory, currentChatId, saveChatHistory, resetActiveChat]
+    [currentChatId, saveChatHistory, resetActiveChat]
   );
 
   // 4. CHỨC NĂNG: XÓA TOÀN BỘ LỊCH SỬ
@@ -216,7 +221,10 @@ export default function AiCopilotModal({ isOpen, onClose }) {
   const handleSend = async (textToSend) => {
     const rawQuery = typeof textToSend === 'string' ? textToSend.trim() : inputVal.trim();
     const pendingAttachment = typeof textToSend === 'string' ? null : attachedFile;
-    if ((!rawQuery && !pendingAttachment) || isThinking) return;
+    if ((!rawQuery && !pendingAttachment) || pendingRequest.current) return;
+    pendingRequest.current = true;
+    const epoch = requestEpoch.current;
+    const isCurrent = () => epoch === requestEpoch.current && copilotHistoryKey(sessionStorage) === historyKey;
     setError('');
 
     const displayQuery =
@@ -226,7 +234,7 @@ export default function AiCopilotModal({ isOpen, onClose }) {
         : `Phân tích tệp "${pendingAttachment.name}" và tìm tài liệu liên quan trong Kho tài liệu`);
 
     const userMessage = {
-      id: `usr_${++msgIdCounter.current}`,
+      id: `usr_${crypto.randomUUID()}`,
       sender: 'user',
       text: displayQuery,
       attachment: pendingAttachment
@@ -243,11 +251,8 @@ export default function AiCopilotModal({ isOpen, onClose }) {
 
     const newMessagesWithUser = [...messages, userMessage];
     setMessages(newMessagesWithUser);
-    autoSaveCurrentChat(
-      newMessagesWithUser.map((m) =>
-        m.attachment ? { ...m, attachment: { ...m.attachment, previewUrl: null } } : m
-      )
-    );
+    if (pendingAttachment) setActiveFileContext(null);
+    autoSaveCurrentChat(newMessagesWithUser, pendingAttachment ? null : activeFileContext);
 
     if (typeof textToSend !== 'string') {
       setInputVal('');
@@ -256,10 +261,7 @@ export default function AiCopilotModal({ isOpen, onClose }) {
     setIsThinking(true);
     setIsAnalyzingAttachment(Boolean(pendingAttachment));
 
-    const recentHistory = messages
-      .filter((m) => m.id !== initialCopilotMessage.id)
-      .slice(-12)
-      .map((m) => `${m.sender === 'user' ? 'Người dùng' : 'AI'}: ${String(m.text || '').slice(0, 1000)}`);
+    const recentHistory = copilotRecentHistory(messages, initialCopilotMessage.id);
 
     try {
       let data;
@@ -269,12 +271,6 @@ export default function AiCopilotModal({ isOpen, onClose }) {
         if (rawQuery) formData.append('message', rawQuery);
         if (recentHistory.length > 0) formData.append('history', JSON.stringify(recentHistory));
         data = await aiMultipartRequest('/api/ai/chat-with-attachment', formData);
-        if (data?.attachmentContext) {
-          setActiveFileContext({
-            fileName: pendingAttachment.name,
-            text: data.attachmentContext
-          });
-        }
       } else {
         data = await aiRequest('/api/ai/chat', {
           message: rawQuery,
@@ -283,29 +279,31 @@ export default function AiCopilotModal({ isOpen, onClose }) {
         });
       }
 
-      if (!data.aiGenerated || !data.reply) throw new Error('AI không trả lời hợp lệ.');
+      if (!isCurrent()) return;
+      if (!data?.aiGenerated || !data.reply) throw new Error('AI không trả lời hợp lệ.');
+      const nextContext = pendingAttachment
+        ? attachmentContextForHistory({ fileName: pendingAttachment.name, text: data.attachmentContext })
+        : chatHistoryRef.current.find((chat) => chat.id === currentChatId)?.attachmentContext ?? null;
+      if (pendingAttachment) setActiveFileContext(nextContext);
       const aiReplyMessage = {
-        id: `ai_${++msgIdCounter.current}`,
+        id: `ai_${crypto.randomUUID()}`,
         sender: 'copilot',
         text: data.reply,
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         sources: [],
         resources: Array.isArray(data.resources) ? data.resources : []
       };
-      setMessages((previousMessages) => {
-        const updated = [...previousMessages, aiReplyMessage];
-        autoSaveCurrentChat(
-          updated.map((m) =>
-            m.attachment ? { ...m, attachment: { ...m.attachment, previewUrl: null } } : m
-          )
-        );
-        return updated;
-      });
+      const updated = [...newMessagesWithUser, aiReplyMessage];
+      setMessages(updated);
+      autoSaveCurrentChat(updated, nextContext);
     } catch (err) {
-      setError(err.message || 'Không thể kết nối đến máy chủ AI hoặc hệ thống đang bận. Vui lòng thử lại sau!');
+      if (isCurrent()) setError(err.message || 'Không thể kết nối đến máy chủ AI hoặc hệ thống đang bận. Vui lòng thử lại sau!');
     } finally {
-      setIsThinking(false);
-      setIsAnalyzingAttachment(false);
+      if (isCurrent()) {
+        pendingRequest.current = false;
+        setIsThinking(false);
+        setIsAnalyzingAttachment(false);
+      }
     }
   };
 
@@ -451,7 +449,10 @@ export default function AiCopilotModal({ isOpen, onClose }) {
             </span>
             <button
               type="button"
-              onClick={() => setActiveFileContext(null)}
+              onClick={() => {
+                setActiveFileContext(null);
+                autoSaveCurrentChat(messages, null);
+              }}
               className="p-0.5 text-slate-400 hover:text-red-500 rounded cursor-pointer shrink-0"
               title="Dừng bám theo tệp này"
               aria-label="Dừng bám theo tệp này"

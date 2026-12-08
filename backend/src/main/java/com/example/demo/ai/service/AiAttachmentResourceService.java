@@ -3,7 +3,6 @@ package com.example.demo.ai.service;
 import com.example.demo.ai.dto.ChatResponse.MatchedResource;
 import com.example.demo.resource_hub.ResourceDocument;
 import com.example.demo.resource_hub.ResourceDocumentRepository;
-import com.example.demo.resource_hub.ResourcePreviewService;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -31,7 +30,8 @@ import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -47,6 +47,7 @@ public class AiAttachmentResourceService {
     private static final Logger log = LoggerFactory.getLogger(AiAttachmentResourceService.class);
     private static final long MAX_FILE_BYTES = 8L * 1024 * 1024;
     private static final int MAX_EXTRACTED_CHARS = 24_000;
+    private static final int MAX_SEARCH_CANDIDATES = 100;
     private static final int MAX_VISION_DIMENSION = 1600;
     private static final int MAX_SCANNED_PDF_PAGES = 3;
     private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
@@ -63,7 +64,6 @@ public class AiAttachmentResourceService {
     );
 
     private final ResourceDocumentRepository documentRepository;
-    private final ResourcePreviewService previewService;
 
     @Value("${student.ocr.tessdata-path:./tessdata}")
     private String tessdataPath = "./tessdata";
@@ -71,12 +71,8 @@ public class AiAttachmentResourceService {
     @Value("${student.ocr.language:vie+eng}")
     private String ocrLanguage = "vie+eng";
 
-    @Autowired
-    public AiAttachmentResourceService(
-            ResourceDocumentRepository documentRepository,
-            @Autowired(required = false) ResourcePreviewService previewService) {
+    public AiAttachmentResourceService(ResourceDocumentRepository documentRepository) {
         this.documentRepository = documentRepository;
-        this.previewService = previewService;
     }
 
     public record AttachmentSearchResult(
@@ -84,8 +80,7 @@ public class AiAttachmentResourceService {
             String attachmentType,
             String extractedText,
             List<String> imageDataUrls,
-            List<MatchedResource> matchedResources,
-            List<String> resourceExcerpts
+            List<MatchedResource> matchedResources
     ) {}
 
     public AttachmentSearchResult inspectAndSearch(MultipartFile file, String userMessage) {
@@ -166,15 +161,12 @@ public class AiAttachmentResourceService {
                 ))
                 .toList();
 
-        List<String> resourceExcerpts = collectResourceExcerpts(rankedDocs, combinedQuery);
-
         return new AttachmentSearchResult(
                 fileName,
                 attachmentType,
                 extractedText,
                 List.copyOf(imageDataUrls),
-                matchedResources,
-                resourceExcerpts
+                matchedResources
         );
     }
 
@@ -188,10 +180,11 @@ public class AiAttachmentResourceService {
             return List.of();
         }
 
-        List<ResourceDocument> allDocs = documentRepository.findAll();
+        List<ResourceDocument> allDocs = documentRepository.findByHiddenFalseAndStorageKeyIsNotNull(
+                PageRequest.of(0, MAX_SEARCH_CANDIDATES, Sort.by("id").descending()));
         List<ScoredDocument> scored = new ArrayList<>();
         for (ResourceDocument doc : allDocs) {
-            if (doc == null || doc.hidden) continue;
+            if (doc == null || doc.hidden || doc.storageKey == null || doc.storageKey.isBlank()) continue;
             int score = scoreDocument(doc, normalizedQuery, tokens);
             if (score > 0) {
                 scored.add(new ScoredDocument(doc, score));
@@ -212,7 +205,7 @@ public class AiAttachmentResourceService {
 
         return scored.stream()
                 .filter(sd -> sd.score() >= minScore)
-                .limit(Math.max(1, limit))
+                .limit(Math.clamp(limit, 1, 5))
                 .map(ScoredDocument::document)
                 .toList();
     }
@@ -378,52 +371,6 @@ public class AiAttachmentResourceService {
             }
         }
         return null;
-    }
-
-    private List<String> collectResourceExcerpts(List<ResourceDocument> rankedDocs, String query) {
-        if (previewService == null || rankedDocs.isEmpty()) return List.of();
-        Set<String> queryTokens = extractTokens(normalizeText(query));
-        List<String> excerpts = new ArrayList<>();
-
-        int inspected = 0;
-        for (ResourceDocument doc : rankedDocs) {
-            if (inspected >= 2) break;
-            if (doc.storageKey == null || doc.storageKey.isBlank()) continue;
-            if (!"application/pdf".equals(doc.contentType)) continue;
-            inspected++;
-            try {
-                List<String> pages = previewService.pages(doc.storageKey, doc.fileName, doc.contentType);
-                String bestSnippet = selectBestSnippet(pages, queryTokens);
-                if (!bestSnippet.isBlank()) {
-                    excerpts.add("[" + doc.subjectCode + " - " + doc.title + "] " + bestSnippet);
-                }
-            } catch (Exception error) {
-                log.debug("Bỏ qua trích đoạn tài liệu.");
-            }
-        }
-        return excerpts;
-    }
-
-    private String selectBestSnippet(List<String> pages, Set<String> queryTokens) {
-        int bestScore = -1;
-        String bestText = "";
-        int bestPage = 1;
-        for (int i = 0; i < pages.size(); i++) {
-            String page = pages.get(i);
-            if (page == null || page.isBlank()) continue;
-            String normalizedPage = normalizeText(page);
-            int score = 0;
-            for (String token : queryTokens) {
-                if (normalizedPage.contains(token)) score++;
-            }
-            if (score > bestScore) {
-                bestScore = score;
-                bestText = page;
-                bestPage = i + 1;
-            }
-        }
-        if (bestText.isBlank()) return "";
-        return "(Trang " + bestPage + ") " + clamp(bestText.replaceAll("\\s+", " ").trim(), 1200);
     }
 
     private int scoreDocument(ResourceDocument doc, String normalizedQuery, Set<String> tokens) {

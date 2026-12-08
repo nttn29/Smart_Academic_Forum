@@ -97,15 +97,26 @@ public class ResourcePreviewService {
     }
 
     public java.util.List<String> pages(String key, String name, String type) {
+        return pages(key, name, type, Integer.MAX_VALUE);
+    }
+
+    java.util.List<String> pages(String key, String name, String type, int maxCharacters) {
         byte[] pdf = pdf(key, name, type);
         try (var document = Loader.loadPDF(pdf)) {
             if (document.getNumberOfPages() > 300) throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "Tài liệu vượt quá 300 trang để AI xử lý.");
             PDFTextStripper stripper = new PDFTextStripper();
             java.util.List<String> pages = new java.util.ArrayList<>();
+            long characters = 0;
             for (int page = 1; page <= document.getNumberOfPages(); page++) {
                 stripper.setStartPage(page);
                 stripper.setEndPage(page);
-                pages.add(stripper.getText(document).trim());
+                String text = stripper.getText(document).trim();
+                characters += text.length();
+                if (characters > maxCharacters) {
+                    throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE,
+                            "Văn bản trong tài liệu vượt giới hạn để Copilot xử lý.");
+                }
+                pages.add(text);
             }
             return pages;
         } catch (IOException error) {

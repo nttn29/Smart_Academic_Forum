@@ -34,6 +34,7 @@ export default function AiSummaryModal({
 
   const messagesEndRef = useRef(null);
   const summaryRequest = useRef(0);
+  const answerPending = useRef(false);
   const [blockedUntil, setBlockedUntil] = useState(0);
   const documentId = documentData?.id;
 
@@ -112,7 +113,10 @@ export default function AiSummaryModal({
       setError(null);
       setLoading(false);
     }
-    return () => { summaryRequest.current += 1; };
+    return () => {
+      summaryRequest.current += 1;
+      answerPending.current = false;
+    };
     // Only the selected ID or modal visibility starts a summary request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, documentId]);
@@ -125,7 +129,9 @@ export default function AiSummaryModal({
 
   const handleSendMessage = async (textToSend) => {
     const q = (textToSend || inputQuestion).trim();
-    if (!q || isAnswering || !documentData) return;
+    if (!q || answerPending.current || !documentData) return;
+    const requestId = summaryRequest.current;
+    answerPending.current = true;
 
     const userMsg = {
       id: `user-${Date.now()}`,
@@ -144,7 +150,8 @@ export default function AiSummaryModal({
         message: q, documentId: Number(documentData.id),
         history: messages.slice(-8).map(m => `${m.sender === 'user' ? 'Người dùng' : 'AI'}: ${m.text.slice(0, 1000)}`)
       });
-      if (!data.aiGenerated || !data.reply) throw new Error('AI không trả lời hợp lệ.');
+      if (requestId !== summaryRequest.current) return;
+      if (!data?.aiGenerated || !data.reply) throw new Error('AI không trả lời hợp lệ.');
       const replyText = data.reply;
 
       const aiMsg = {
@@ -156,9 +163,12 @@ export default function AiSummaryModal({
 
       setMessages((prev) => [...prev, aiMsg]);
     } catch (requestError) {
-      setError(requestError.message);
+      if (requestId === summaryRequest.current) setError(requestError.message);
     } finally {
-      setIsAnswering(false);
+      if (requestId === summaryRequest.current) {
+        answerPending.current = false;
+        setIsAnswering(false);
+      }
     }
   };
 

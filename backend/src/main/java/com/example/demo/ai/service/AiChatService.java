@@ -98,8 +98,10 @@ public class AiChatService {
         input.put("attachmentName", name);
         input.put("attachmentType", Objects.toString(attachment.attachmentType(), ""));
         input.put("attachmentText", truncate(text, 14_000));
-        input.put("relatedResources", resources);
-        input.put("resourceExcerpts", attachment.resourceExcerpts() == null ? List.of() : attachment.resourceExcerpts());
+        input.put("relatedResources", resources.stream()
+                .map(resource -> Map.of("title", Objects.toString(resource.title(), ""),
+                        "subject", Objects.toString(resource.subjectCode(), "")))
+                .toList());
 
         String instructions = """
                 Giải đáp câu hỏi học thuật dựa trên tệp hoặc ảnh, quan sát công thức và bài tập trong ảnh nếu có.
@@ -107,13 +109,10 @@ public class AiChatService {
                 tài liệu chưa có mục khớp trực tiếp. Khi nội dung tệp không đọc được, nói rõ phần thiếu dữ liệu.
                 """;
 
-        String attachmentExcerpt = text.isBlank() ? "" : "Tên tệp: " + name + "\n" + truncate(text, 12_000);
         try {
             String reply = policy.generate("hỏi đáp kèm tệp", instructions, input, false, images,
-                    Map.of("resources", resources, "attachmentName", name, "attachmentContext", attachmentExcerpt), settings);
-            String savedContext = attachmentExcerpt.isBlank()
-                    ? "Tên ảnh: " + name + "\nPhân tích trước đó: " + truncate(reply, 4000)
-                    : attachmentExcerpt;
+                    Map.of("resources", resources, "attachmentName", name), settings);
+            String savedContext = "Tên tệp: " + name + "\nPhân tích trước đó: " + truncate(reply, 4000);
             return new ChatResponse(reply, resources, savedContext);
         } catch (AiAcademicPolicy.Refusal refusal) {
             return new ChatResponse(refusal.getReason());
