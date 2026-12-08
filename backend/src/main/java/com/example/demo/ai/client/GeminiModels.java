@@ -9,6 +9,7 @@ public class GeminiModels {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record GenerateContentRequest(
         List<Content> contents,
+        Content systemInstruction,
         GenerationConfig generationConfig
     ) {}
 
@@ -22,10 +23,15 @@ public class GeminiModels {
         }
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Part(
-        String text
-    ) {}
+    public record Part(String text, InlineData inlineData, Boolean thought) {
+        public Part(String text) {
+            this(text, null, null);
+        }
+    }
+
+    public record InlineData(String mimeType, String data) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record GenerationConfig(
@@ -40,12 +46,16 @@ public class GeminiModels {
         PromptFeedback promptFeedback
     ) {
         public String getFirstText() {
+            if (promptFeedback != null && promptFeedback.blockReason() != null
+                    && !promptFeedback.blockReason().isBlank()
+                    && !"BLOCK_REASON_UNSPECIFIED".equals(promptFeedback.blockReason())) return null;
             if (candidates != null && !candidates.isEmpty()) {
                 Candidate first = candidates.get(0);
+                if (first.finishReason() != null && !"STOP".equals(first.finishReason())) return null;
                 if (first.content() != null && first.content().parts() != null && !first.content().parts().isEmpty()) {
                     StringBuilder sb = new StringBuilder();
                     for (Part part : first.content().parts()) {
-                        if (part != null && part.text() != null) {
+                        if (part != null && part.text() != null && !Boolean.TRUE.equals(part.thought())) {
                             sb.append(part.text());
                         }
                     }

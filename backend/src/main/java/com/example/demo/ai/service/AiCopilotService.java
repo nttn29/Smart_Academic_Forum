@@ -49,9 +49,10 @@ public class AiCopilotService {
 
     public AiCopilotService(RestClient geminiRestClient, ObjectMapper objectMapper) {
         GeminiApiClient geminiClient = new GeminiApiClient(geminiRestClient, objectMapper);
-        this.summaryService = new AiSummaryService(geminiClient, objectMapper);
-        this.classificationService = new AiClassificationService(geminiClient, objectMapper);
-        this.chatService = new AiChatService(geminiClient);
+        AiAcademicPolicy policy = new AiAcademicPolicy(geminiClient, objectMapper);
+        this.summaryService = new AiSummaryService(geminiClient, objectMapper, policy);
+        this.classificationService = new AiClassificationService(geminiClient, objectMapper, policy);
+        this.chatService = new AiChatService(geminiClient, policy);
     }
 
     /**

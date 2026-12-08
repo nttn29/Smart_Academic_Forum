@@ -14,18 +14,16 @@ public class GeminiQuotaException extends ResponseStatusException {
     private final boolean daily;
     private final Instant retryAt;
     private final Long apiRetryDelaySeconds;
-    private final String model;
 
-    private GeminiQuotaException(boolean daily, Instant retryAt, Long delay, String model) {
+    private GeminiQuotaException(boolean daily, Instant retryAt, Long delay) {
         super(HttpStatus.TOO_MANY_REQUESTS, (daily ? "Gemini đã hết quota ngày" : "Gemini đang giới hạn tạm thời")
-                + " cho model " + model + ". " + (retryAt == null ? "API chưa cung cấp thời gian thử lại." : "Có thể thử lại từ " + retryAt + "."));
+                + ". " + (retryAt == null ? "API chưa cung cấp thời gian thử lại." : "Có thể thử lại từ " + retryAt + "."));
         this.daily = daily;
         this.retryAt = retryAt;
         this.apiRetryDelaySeconds = delay;
-        this.model = model;
     }
 
-    public static GeminiQuotaException from(HttpStatusCodeException error, ObjectMapper mapper, String model) {
+    public static GeminiQuotaException from(HttpStatusCodeException error, ObjectMapper mapper) {
         boolean daily = false;
         Long delay = null;
         try {
@@ -59,11 +57,10 @@ public class GeminiQuotaException extends ResponseStatusException {
                     .atStartOfDay(ZoneId.of("America/Los_Angeles")).toInstant();
             if (retryAt == null || retryAt.isBefore(reset)) retryAt = reset;
         }
-        return new GeminiQuotaException(daily, retryAt, delay, model);
+        return new GeminiQuotaException(daily, retryAt, delay);
     }
 
     public boolean daily() { return daily; }
     public Instant retryAt() { return retryAt; }
     public Long apiRetryDelaySeconds() { return apiRetryDelaySeconds; }
-    public String model() { return model; }
 }

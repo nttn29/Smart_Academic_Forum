@@ -5,8 +5,7 @@ import com.example.demo.ai.client.GeminiSettings;
 import com.example.demo.ai.dto.ClassifyResponse;
 import com.example.demo.ai.dto.ExtractKeywordsResponse;
 import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
@@ -17,13 +16,13 @@ import tools.jackson.databind.ObjectMapper;
  */
 public class AiClassificationService {
 
-    private static final Logger log = LoggerFactory.getLogger(AiClassificationService.class);
-
     private final GeminiApiClient geminiClient;
+    private final AiAcademicPolicy policy;
     private final ObjectMapper objectMapper;
 
-    public AiClassificationService(GeminiApiClient geminiClient, ObjectMapper objectMapper) {
+    AiClassificationService(GeminiApiClient geminiClient, ObjectMapper objectMapper, AiAcademicPolicy policy) {
         this.geminiClient = geminiClient;
+        this.policy = policy;
         this.objectMapper = objectMapper;
     }
 
@@ -39,10 +38,6 @@ public class AiClassificationService {
                 Bạn là trợ lý AI phân loại học thuật của hệ thống Smart Academic Forum (C1SE.73).
                 Hãy phân tích câu hỏi hoặc tài liệu sau và xác định thông tin phân loại:
 
-                --- NỘI DUNG ---
-                %s
-                --- HẾT NỘI DUNG ---
-
                 Yêu cầu:
                 1. subject: Tên môn học phù hợp nhất trong chương trình đào tạo đại học (ví dụ: Lập trình Java, Cơ sở dữ liệu, Cấu trúc dữ liệu và giải thuật, Mạng máy tính, Trí tuệ nhân tạo, Toán rời rạc, Kỹ thuật phần mềm, Hệ điều hành, v.v.).
                 2. topic: Chủ đề cụ thể trong môn học đó (ví dụ: Dependency Injection, Khóa ngoại SQL, Thuật toán Dijkstra, Quản lý bộ nhớ, v.v.).
@@ -54,10 +49,10 @@ public class AiClassificationService {
                   "topic": "Chủ đề cụ thể",
                   "tags": ["tag1", "tag2", "tag3"]
                 }
-                """.formatted(text);
+                """;
 
         try {
-            String rawJson = geminiClient.callGemini(prompt, true, settings);
+            String rawJson = policy.generate("phân loại nội dung", prompt, Map.of("text", text), true, settings);
             JsonNode root = objectMapper.readTree(AiJsonUtils.cleanJsonOutput(rawJson));
 
             String subject = root.path("subject").asText("");
@@ -73,9 +68,7 @@ public class AiClassificationService {
 
             return new ClassifyResponse(subject, topic, tags);
         } catch (Exception e) {
-            String errorMessage = geminiClient.resolveErrorMessage(e, "phân loại nội dung", settings.model());
-            log.error("Lỗi khi gọi Gemini API classifyContent: {}", e.getMessage());
-            throw geminiClient.aiError(e, errorMessage, settings.model());
+            throw geminiClient.aiError(e, geminiClient.resolveErrorMessage(e, "phân loại nội dung"));
         }
     }
 
@@ -91,10 +84,6 @@ public class AiClassificationService {
                 Bạn là trợ lý AI học thuật của hệ thống Smart Academic Forum (C1SE.73).
                 Hãy trích xuất các từ khóa học thuật cốt lõi từ câu truy vấn/câu hỏi sau để phục vụ tìm kiếm bài viết và tài liệu liên quan trong diễn đàn:
 
-                --- CÂU TRUY VẤN ---
-                %s
-                --- HẾT CÂU TRUY VẤN ---
-
                 Yêu cầu:
                 1. keywords: Danh sách từ 3 đến 6 từ khóa học thuật quan trọng, đã loại bỏ từ nối, đại từ, thắc mắc thông thường.
                 2. searchOptimizedQuery: Cụm từ khóa ngắn gọn, tối ưu để đưa vào thanh tìm kiếm Elasticsearch/SQL.
@@ -104,10 +93,11 @@ public class AiClassificationService {
                   "keywords": ["từ khóa 1", "từ khóa 2", "từ khóa 3"],
                   "searchOptimizedQuery": "chuỗi từ khóa tối ưu"
                 }
-                """.formatted(query);
+                """;
 
         try {
-            String rawJson = geminiClient.callGemini(prompt, true, settings);
+            String rawJson = policy.generate("trích xuất từ khóa", prompt, Map.of("query", query), true,
+                    List.of(), Map.of("originalQuery", query), settings);
             JsonNode root = objectMapper.readTree(AiJsonUtils.cleanJsonOutput(rawJson));
 
             List<String> keywords = AiJsonUtils.extractStringList(root.path("keywords"));
@@ -122,9 +112,7 @@ public class AiClassificationService {
 
             return new ExtractKeywordsResponse(query, keywords, searchOptimizedQuery);
         } catch (Exception e) {
-            String errorMessage = geminiClient.resolveErrorMessage(e, "trích xuất từ khóa tìm kiếm", settings.model());
-            log.error("Lỗi khi gọi Gemini API extractSearchKeywords: {}", e.getMessage());
-            throw geminiClient.aiError(e, errorMessage, settings.model());
+            throw geminiClient.aiError(e, geminiClient.resolveErrorMessage(e, "trích xuất từ khóa tìm kiếm"));
         }
     }
 }

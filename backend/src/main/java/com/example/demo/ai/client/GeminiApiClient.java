@@ -40,14 +40,15 @@ public class GeminiApiClient {
     }
 
     public ResponseStatusException missingKey() {
-        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "GEMINI_API_KEY chưa được cấu hình trên Backend.");
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ AI chưa sẵn sàng.");
     }
 
-    public String callGemini(String promptText, boolean jsonResponse, GeminiSettings settings) {
-        return callGemini(promptText, jsonResponse, settings, List.of());
-    }
-
-    public String callGemini(String promptText, boolean jsonResponse, GeminiSettings settings, List<String> imageDataUrls) {
+    public String callGemini(
+            String systemInstruction,
+            String promptText,
+            boolean jsonResponse,
+            GeminiSettings settings,
+            List<String> imageDataUrls) {
         String configuredModel = settings.model();
         if (configuredModel != null) {
             GeminiQuotaException blocked = quotaBlocks.get(configuredModel);
@@ -58,7 +59,7 @@ public class GeminiApiClient {
         }
 
         if (settings.isOpenAiCompatible()) {
-            return callOpenAiCompatible(promptText, settings, configuredModel, imageDataUrls);
+            return invokeOpenAiChat(systemInstruction, promptText, settings, configuredModel, imageDataUrls);
         }
 
         GeminiModels.GenerationConfig config = new GeminiModels.GenerationConfig(
@@ -67,10 +68,22 @@ public class GeminiApiClient {
                 jsonResponse ? "application/json" : null
         );
 
+        List<GeminiModels.Part> parts = new ArrayList<>();
+        parts.add(new GeminiModels.Part(promptText));
+        for (String image : imageDataUrls) {
+            int separator = image.indexOf(";base64,");
+            if (!image.startsWith("data:image/") || separator < 11 || separator + 8 == image.length()) {
+                throw new IllegalArgumentException("Dữ liệu ảnh không hợp lệ.");
+            }
+            var inline = new GeminiModels.InlineData(image.substring(5, separator), image.substring(separator + 8));
+            parts.add(new GeminiModels.Part(null, inline, null));
+        }
         GeminiModels.GenerateContentRequest requestBody = new GeminiModels.GenerateContentRequest(
-                List.of(new GeminiModels.Content(List.of(new GeminiModels.Part(promptText)))),
+                List.of(new GeminiModels.Content("user", parts)),
+                new GeminiModels.Content(List.of(new GeminiModels.Part(systemInstruction))),
                 config
         );
+        byte[] json = objectMapper.writeValueAsBytes(requestBody);
 
         List<String> modelsToTry = new ArrayList<>();
         modelsToTry.add(settings.effectiveModel());
@@ -94,29 +107,30 @@ public class GeminiApiClient {
                         .header("x-goog-api-key", settings.apiKey().trim())
                         .accept(MediaType.APPLICATION_JSON, MediaType.ALL)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .body(requestBody)
+                        .contentLength(json.length)
+                        .body(output -> output.write(json))
                         .retrieve()
                         .body(byte[].class);
             } catch (HttpStatusCodeException error) {
                 int status = error.getStatusCode().value();
                 if (status == 429) {
                     if (isPrimary) {
-                        GeminiQuotaException quota = GeminiQuotaException.from(error, objectMapper, configuredModel);
+                        GeminiQuotaException quota = GeminiQuotaException.from(error, objectMapper);
                         if (quota.retryAt() != null && configuredModel != null) {
                             quotaBlocks.put(configuredModel, quota);
                         }
                         throw quota;
                     }
-                    log.warn("Gemini model dự phòng '{}' chạm giới hạn 429, tiếp tục thử model tiếp theo...", currentModel);
+                    log.warn("Gemini model dự phòng chạm giới hạn 429.");
                     continue;
                 }
                 if (status == 503) {
                     lastOverload = error;
-                    log.warn("Gemini model '{}' đang quá tải (HTTP 503), đang thử model dự phòng tiếp theo...", currentModel);
+                    log.warn("Gemini đang quá tải (HTTP 503), thử model dự phòng.");
                     continue;
                 }
                 if (!isPrimary) {
-                    log.warn("Gemini model dự phòng '{}' trả về lỗi HTTP {}, tiếp tục thử model tiếp theo...", currentModel, status);
+                    log.warn("Gemini model dự phòng trả về lỗi HTTP {}.", status);
                     continue;
                 }
                 throw error;
@@ -141,24 +155,8 @@ public class GeminiApiClient {
         throw new IllegalStateException("Phản hồi từ Google Gemini API không chứa nội dung hợp lệ.");
     }
 
-    private String callOpenAiCompatible(
-            String promptText,
-            GeminiSettings settings,
-            String configuredModel,
-            List<String> imageDataUrls) {
-        boolean hasImages = imageDataUrls != null && !imageDataUrls.isEmpty();
-        try {
-            return invokeOpenAiChat(promptText, settings, configuredModel, hasImages ? imageDataUrls : List.of());
-        } catch (HttpStatusCodeException error) {
-            if (hasImages && error.getStatusCode().value() == 400) {
-                log.warn("Model '{}' từ chối payload đa phương thức (HTTP 400), chuyển sang chế độ văn bản...", settings.effectiveModel());
-                return invokeOpenAiChat(promptText, settings, configuredModel, List.of());
-            }
-            throw error;
-        }
-    }
-
     private String invokeOpenAiChat(
+            String systemInstruction,
             String promptText,
             GeminiSettings settings,
             String configuredModel,
@@ -182,9 +180,12 @@ public class GeminiApiClient {
 
         Map<String, Object> requestBody = new LinkedHashMap<>();
         requestBody.put("model", settings.effectiveModel());
-        requestBody.put("messages", List.of(Map.of("role", "user", "content", userContent)));
+        requestBody.put("messages", List.of(
+                Map.of("role", "system", "content", systemInstruction),
+                Map.of("role", "user", "content", userContent)));
         requestBody.put("temperature", settings.temperature());
         requestBody.put("max_tokens", Math.max(512, settings.maxOutputTokens()));
+        byte[] json = objectMapper.writeValueAsBytes(requestBody);
 
         byte[] rawBytes;
         try {
@@ -193,12 +194,13 @@ public class GeminiApiClient {
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + settings.apiKey().trim())
                     .accept(MediaType.APPLICATION_JSON, MediaType.ALL)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(requestBody)
+                    .contentLength(json.length)
+                    .body(output -> output.write(json))
                     .retrieve()
                     .body(byte[].class);
         } catch (HttpStatusCodeException error) {
             if (error.getStatusCode().value() == 429) {
-                GeminiQuotaException quota = GeminiQuotaException.from(error, objectMapper, configuredModel);
+                GeminiQuotaException quota = GeminiQuotaException.from(error, objectMapper);
                 if (quota.retryAt() != null && configuredModel != null) {
                     quotaBlocks.put(configuredModel, quota);
                 }
@@ -212,8 +214,14 @@ public class GeminiApiClient {
         }
 
         JsonNode root = objectMapper.readTree(rawBytes);
-        JsonNode contentNode = root.path("choices").path(0).path("message").path("content");
-        String text = extractOpenAiText(contentNode);
+        JsonNode choice = root.path("choices").path(0);
+        String finishReason = choice.path("finish_reason").asText("");
+        JsonNode message = choice.path("message");
+        if ((!finishReason.isBlank() && !"stop".equals(finishReason))
+                || !message.path("refusal").asText("").isBlank()) {
+            throw new IllegalStateException("Phản hồi từ AI API không hoàn tất.");
+        }
+        String text = extractOpenAiText(message.path("content"));
         if (text == null || text.isBlank()) {
             throw new IllegalStateException("Phản hồi từ AI API không chứa nội dung hợp lệ.");
         }
@@ -241,16 +249,16 @@ public class GeminiApiClient {
         return null;
     }
 
-    public ResponseStatusException aiError(Exception error, String detail, String model) {
+    public ResponseStatusException aiError(Exception error, String detail) {
         if (error instanceof ResponseStatusException response) return response;
         if (error instanceof HttpStatusCodeException http && (http.getStatusCode().value() == 401 || http.getStatusCode().value() == 403)) {
-            return new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GEMINI_API_KEY không hợp lệ hoặc không được phép dùng model " + model + ".");
+            return new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Dịch vụ AI không thể xác thực với nhà cung cấp.");
         }
         if (error instanceof ResourceAccessException) return new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, detail);
         return new ResponseStatusException(HttpStatus.BAD_GATEWAY, detail);
     }
 
-    public String resolveErrorMessage(Exception e, String action, String model) {
+    public String resolveErrorMessage(Exception e, String action) {
         if (e instanceof HttpStatusCodeException httpEx) {
             int status = httpEx.getStatusCode().value();
             if (status == 503) {
@@ -258,14 +266,14 @@ public class GeminiApiClient {
             } else if (status == 429) {
                 return "Dịch vụ AI đang quá tải hoặc đã đạt hạn mức yêu cầu (Rate Limit). Vui lòng thử lại sau ít phút.";
             } else if (status == 404) {
-                return "Model Gemini '" + model + "' không tồn tại hoặc key chưa được cấp quyền dùng model này (HTTP 404).";
+                return "Dịch vụ AI chưa sẵn sàng tại nhà cung cấp.";
             } else if (status == 400 || status == 403 || status == 401) {
-                return "Khóa API Gemini (GEMINI_API_KEY) hoặc model '" + model + "' không hợp lệ (HTTP " + status + ").";
+                return "Nhà cung cấp từ chối yêu cầu AI (HTTP " + status + ").";
             }
             return "Máy chủ Gemini phản hồi lỗi HTTP " + status + " khi " + action + ".";
         } else if (e instanceof ResourceAccessException) {
             return "Không thể kết nối đến máy chủ Google Gemini hoặc đã quá thời gian chờ.";
         }
-        return "Lỗi xử lý " + action + ": " + (e.getMessage() != null ? e.getMessage() : "Không rõ nguyên nhân.");
+        return "Không thể " + action + ". Vui lòng thử lại sau.";
     }
 }

@@ -15,7 +15,7 @@ public class AiResourceErrorHandler {
         detail.setDetail(error.getReason() == null ? "Yêu cầu không thực hiện được." : error.getReason());
         if (error instanceof GeminiQuotaException quota) {
             detail.setProperty("code", quota.daily() ? "GEMINI_DAILY_QUOTA_EXHAUSTED" : "GEMINI_RATE_LIMITED");
-            detail.setProperty("model", quota.model());
+            detail.setProperty("model", "AI Copilot");
             detail.setProperty("retryAt", quota.retryAt());
             detail.setProperty("apiRetryDelaySeconds", quota.apiRetryDelaySeconds());
         }

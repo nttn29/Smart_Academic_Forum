@@ -21,6 +21,7 @@ class AiQuotaAndCacheTest {
     @TempDir Path cache;
     HttpServer server;
     AtomicInteger calls = new AtomicInteger();
+    AtomicInteger generationCalls = new AtomicInteger();
     volatile int status = 200;
     volatile String body;
     volatile String requestBody;
@@ -37,8 +38,18 @@ class AiQuotaAndCacheTest {
             calls.incrementAndGet();
             requestPath = exchange.getRequestURI().getPath();
             authHeader = exchange.getRequestHeaders().getFirst("Authorization");
-            requestBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            String payload = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            boolean review = status == 200 && payload.contains("SAF moderation");
+            if (!review) {
+                requestBody = payload;
+                if (status == 200) generationCalls.incrementAndGet();
+            }
+            String response = review
+                    ? (requestPath.equals("/chat/completions")
+                            ? "{\"choices\":[{\"message\":{\"content\":\"ALLOW\"}}]}"
+                            : "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ALLOW\"}]}}]}")
+                    : body;
+            byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(status, bytes.length);
             exchange.getResponseBody().write(bytes);
@@ -64,13 +75,14 @@ class AiQuotaAndCacheTest {
             for (int i = 0; i < 4; i++) tasks.add(executor.submit(() -> ai.summarizePages(List.of("Same document"))));
             for (var task : tasks) task.get(5, TimeUnit.SECONDS);
         }
-        assertEquals(1, calls.get());
-        service("test-model").summarizePages(List.of("Same document"));
-        assertEquals(1, calls.get());
-        ai.summarizePages(List.of("Updated document"));
-        assertEquals(2, calls.get());
-        service("other-model").summarizePages(List.of("Same document"));
         assertEquals(3, calls.get());
+        service("test-model").summarizePages(List.of("Same document"));
+        assertEquals(3, calls.get());
+        ai.summarizePages(List.of("Updated document"));
+        assertEquals(6, calls.get());
+        service("other-model").summarizePages(List.of("Same document"));
+        assertEquals(9, calls.get());
+        assertEquals(3, generationCalls.get());
         assertTrue(requestBody.contains("4096"));
     }
 
@@ -106,17 +118,19 @@ class AiQuotaAndCacheTest {
         assertEquals(2, calls.get());
     }
 
-    @Test void moderateDocumentNeedsOnlyOneProviderRequest() {
+    @Test void moderateDocumentNeedsOnlyOneGenerationAndTwoPolicyChecks() {
         service("test-model").summarizePages(List.of("Word ".repeat(5000)));
-        assertEquals(1, calls.get());
+        assertEquals(1, generationCalls.get());
+        assertEquals(3, calls.get());
     }
 
     @Test void longDocumentSkipsUnnecessaryIntermediateReduction() {
         service("test-model").summarizePages(List.of("Word ".repeat(20000)));
         // Identical chunks share a result, followed by one final summary request.
-        assertEquals(3, calls.get());
+        assertEquals(3, generationCalls.get());
+        assertEquals(9, calls.get());
         service("test-model").summarizePages(List.of("Word ".repeat(20000)));
-        assertEquals(3, calls.get());
+        assertEquals(9, calls.get());
     }
 
     @Test void openAiCompatibleGatewayUsesChatCompletionsAndBearerAuth() throws Exception {
@@ -136,5 +150,7 @@ class AiQuotaAndCacheTest {
         assertEquals("/chat/completions", requestPath);
         assertEquals("Bearer test-key", authHeader);
         assertTrue(requestBody.contains("\"model\":\"cohere/command-a-plus\""));
+        assertTrue(requestBody.contains("\"role\":\"system\""));
+        assertEquals(3, calls.get());
     }
 }

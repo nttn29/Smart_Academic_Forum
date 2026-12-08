@@ -21,7 +21,7 @@ public class AiSummaryCache {
     }
 
     public SummarizeResponse get(String directory, String model, String content, Supplier<SummarizeResponse> generate) {
-        String key = hash("summary-v2\n" + model + "\n" + content);
+        String key = hash("summary-v3-academic-policy\n" + model + "\n" + content);
         synchronized (locks[(key.hashCode() & Integer.MAX_VALUE) % locks.length]) {
             Path file = Path.of(directory).resolve(key + ".json");
             try {

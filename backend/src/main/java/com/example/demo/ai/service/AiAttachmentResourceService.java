@@ -224,7 +224,7 @@ public class AiAttachmentResourceService {
             stripper.setEndPage(Math.min(document.getNumberOfPages(), 40));
             return clamp(stripper.getText(document).trim(), MAX_EXTRACTED_CHARS);
         } catch (IOException error) {
-            log.warn("Không thể trích xuất chữ từ PDF đính kèm: {}", error.getMessage());
+            log.warn("Không thể trích xuất chữ từ PDF đính kèm.");
             return "";
         }
     }
@@ -238,7 +238,7 @@ public class AiAttachmentResourceService {
                 images.add(renderer.renderImageWithDPI(i, 150));
             }
         } catch (Exception error) {
-            log.warn("Không thể render trang PDF sang ảnh: {}", error.getMessage());
+            log.warn("Không thể render trang PDF sang ảnh.");
         }
         return images;
     }
@@ -250,7 +250,7 @@ public class AiAttachmentResourceService {
                 return encodeBufferedImageAsJpegDataUrl(image);
             }
         } catch (Exception error) {
-            log.debug("Không thể chuẩn hóa ảnh qua ImageIO, dùng raw base64: {}", error.getMessage());
+            log.debug("Không thể chuẩn hóa ảnh qua ImageIO, dùng raw base64.");
         }
         String mime = "png".equals(ext) ? "image/png" : "webp".equals(ext) ? "image/webp" : "image/jpeg";
         return "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(bytes);
@@ -279,7 +279,7 @@ public class AiAttachmentResourceService {
             ImageIO.write(rgb, "jpg", out);
             return "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(out.toByteArray());
         } catch (Exception error) {
-            log.warn("Không thể mã hóa ảnh sang base64 JPEG: {}", error.getMessage());
+            log.warn("Không thể mã hóa ảnh sang base64 JPEG.");
             return null;
         }
     }
@@ -311,7 +311,7 @@ public class AiAttachmentResourceService {
                 }
             }
         } catch (IOException error) {
-            log.warn("Không thể đọc tệp {} đính kèm: {}", ext, error.getMessage());
+            log.warn("Không thể đọc tệp đính kèm.");
         }
         return clamp(text.toString().trim(), MAX_EXTRACTED_CHARS);
     }
@@ -322,7 +322,7 @@ public class AiAttachmentResourceService {
             if (image == null) return "";
             return ocrBufferedImage(image);
         } catch (Throwable error) {
-            log.warn("OCR ảnh đính kèm AI Copilot không thành công: {}", error.getMessage());
+            log.warn("OCR ảnh đính kèm AI Copilot không thành công.");
             return "";
         }
     }
@@ -331,7 +331,7 @@ public class AiAttachmentResourceService {
         try {
             File tessDir = resolveTessdataDir();
             if (tessDir == null) {
-                log.warn("Không tìm thấy thư mục tessdata tại '{}', bỏ qua OCR ảnh.", tessdataPath);
+                log.warn("Không tìm thấy thư mục tessdata, bỏ qua OCR ảnh.");
                 return "";
             }
 
@@ -342,7 +342,7 @@ public class AiAttachmentResourceService {
             String result = tesseract.doOCR(prepared);
             return result == null ? "" : clamp(result.trim(), MAX_EXTRACTED_CHARS);
         } catch (Throwable error) {
-            log.warn("OCR ảnh không thành công: {}", error.getMessage());
+            log.warn("OCR ảnh không thành công.");
             return "";
         }
     }
@@ -398,7 +398,7 @@ public class AiAttachmentResourceService {
                     excerpts.add("[" + doc.subjectCode + " - " + doc.title + "] " + bestSnippet);
                 }
             } catch (Exception error) {
-                log.debug("Bỏ qua trích đoạn tài liệu id={}: {}", doc.id, error.getMessage());
+                log.debug("Bỏ qua trích đoạn tài liệu.");
             }
         }
         return excerpts;
