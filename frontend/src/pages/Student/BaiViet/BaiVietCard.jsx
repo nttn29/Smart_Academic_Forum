@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import AccountAvatar from '../../../components/common/AccountAvatar';
 import { Download, ExternalLink, Eye } from 'lucide-react';
 import { extractPostLinks } from '../../../utils/postLinks';
 import { copyPostPermalink } from '../../../utils/postPermalink';
+import { formatPostTime } from '../../../utils/postTime';
 
 import PostActions from './PostActions';
 import PostOptionsMenu from './PostOptionsMenu';
@@ -55,6 +56,17 @@ export default function BaiVietCard({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [quickComment, setQuickComment] = useState('');
   const [quickCommentImage, setQuickCommentImage] = useState(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const createdTime = formatPostTime(post.createdAt, nowMs);
+  const { nextUpdateAt } = createdTime;
+
+  useEffect(() => {
+    if (nextUpdateAt == null) return undefined;
+    const delay = Math.max(1, nextUpdateAt - Date.now() + 1);
+    const timer = window.setTimeout(() => setNowMs(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [nextUpdateAt]);
 
   const handleQuickCommentSubmit = async () => {
     const ok = await onAddQuickComment(post.id, quickComment, quickCommentImage);
@@ -90,7 +102,13 @@ export default function BaiVietCard({
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
               {post.author.role} • {post.author.cohort} •{' '}
-              <span className="text-slate-400">{post.createdAt}</span>
+              <time
+                dateTime={createdTime.iso}
+                title={createdTime.exact || undefined}
+                className="text-slate-400"
+              >
+                {createdTime.label}
+              </time>
             </p>
           </div>
         </div>
