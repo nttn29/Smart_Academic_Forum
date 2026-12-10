@@ -64,3 +64,19 @@ test('request context includes only the most recent twelve bounded turns', () =>
   assert.equal(turns.length, 12);
   assert.equal(turns[0], 'Người dùng: ' + '8'.repeat(1000));
 });
+
+test('saved Copilot notices remain visible in chat and stay out of model context', () => {
+  const storage = memoryStorage();
+  const key = copilotHistoryKey(member(22));
+  const notice = { id: 'offline', sender: 'copilot', text: 'Dịch vụ AI đang tạm gián đoạn.', isNotice: true };
+  const question = { id: 'question', sender: 'user', text: 'Giải thích truy vấn SQL.' };
+  const answer = { id: 'answer', sender: 'copilot', text: 'Hãy xem kế hoạch thực thi.' };
+  saveCopilotHistory(storage, key, [{ id: 'sql', messages: [question, notice, answer] }]);
+
+  const [saved] = loadCopilotHistory(storage, key);
+  assert.deepEqual(saved.messages, [question, notice, answer]);
+  assert.deepEqual(copilotRecentHistory(saved.messages, 'greeting'), [
+    'Người dùng: Giải thích truy vấn SQL.',
+    'AI: Hãy xem kế hoạch thực thi.'
+  ]);
+});

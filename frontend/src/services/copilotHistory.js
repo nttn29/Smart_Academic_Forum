@@ -43,7 +43,7 @@ export function attachmentContextForHistory(context) {
 
 export function copilotRecentHistory(messages, initialMessageId) {
   return messages
-    .filter((message) => message.id !== initialMessageId)
+    .filter((message) => message.id !== initialMessageId && !message.isNotice)
     .slice(-12)
     .map((message) => `${message.sender === 'user' ? 'Người dùng' : 'AI'}: ${String(message.text || '').slice(0, 1000)}`);
 }

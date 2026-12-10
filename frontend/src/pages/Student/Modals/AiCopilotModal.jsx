@@ -297,7 +297,17 @@ function AccountCopilotModal({ isOpen, onClose, historyKey }) {
       setMessages(updated);
       autoSaveCurrentChat(updated, nextContext);
     } catch (err) {
-      if (isCurrent()) setError(err.message || 'Không thể kết nối đến máy chủ AI hoặc hệ thống đang bận. Vui lòng thử lại sau!');
+      if (!isCurrent()) return;
+      const notice = {
+        id: `ai_${crypto.randomUUID()}`,
+        sender: 'copilot',
+        isNotice: true,
+        text: err?.message || 'Mình chưa thể trả lời lúc này. Bạn thử lại sau nhé.',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+      const updated = [...newMessagesWithUser, notice];
+      setMessages(updated);
+      autoSaveCurrentChat(updated, pendingAttachment ? null : activeFileContext);
     } finally {
       if (isCurrent()) {
         pendingRequest.current = false;

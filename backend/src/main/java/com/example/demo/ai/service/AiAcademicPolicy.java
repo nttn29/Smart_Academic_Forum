@@ -42,6 +42,7 @@ final class AiAcademicPolicy {
             Xin lỗi, nội dung câu hỏi này không phù hợp với phạm vi hỗ trợ của hệ thống. Tôi có thể giúp bạn giải đáp các vấn đề liên quan đến học tập và nghiên cứu học thuật.""";
     private static final String SUPPORT_REPLY = """
             Mình rất tiếc vì bạn đang gặp chuyện khó khăn. Nếu bạn đang có nguy cơ làm hại bản thân hoặc đang gặp nguy hiểm, hãy gọi dịch vụ cấp cứu tại nơi bạn sống hoặc đến cơ sở y tế gần nhất. Nếu có thể, hãy nhờ một người bạn tin cậy ở bên bạn ngay lúc này. Bạn có đang an toàn không?""";
+    private static final String PROVIDER_UNAVAILABLE = "Dịch vụ AI đang tạm gián đoạn. Vui lòng thử lại sau.";
     private static final String UNAVAILABLE = "Hiện chưa thể xác minh nội dung an toàn. Vui lòng thử lại sau hoặc diễn đạt câu hỏi rõ hơn.";
 
     private static final String ACADEMIC_SCOPE = """
@@ -188,9 +189,12 @@ final class AiAcademicPolicy {
             }
         } catch (GeminiQuotaException quota) {
             throw quota;
+        } catch (HttpStatusCodeException error) {
+            log.warn("Copilot moderation {} provider error (HTTP {})", phase, error.getStatusCode().value());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, PROVIDER_UNAVAILABLE);
         } catch (RuntimeException error) {
             log.warn("Copilot moderation {} provider error ({})", phase, error.getClass().getSimpleName());
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, UNAVAILABLE);
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, PROVIDER_UNAVAILABLE);
         }
         if (decision == null) {
             log.warn("Copilot moderation {} did not return a valid decision", phase);

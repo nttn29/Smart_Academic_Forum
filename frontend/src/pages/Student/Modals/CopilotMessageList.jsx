@@ -226,6 +226,7 @@ export default function CopilotMessageList({
 
           <div className={`max-w-[85%] ${message.sender === 'user' ? 'items-end' : 'items-start'}`}>
             <div
+              role={message.isNotice ? 'alert' : undefined}
               className={`p-3 rounded-2xl text-xs sm:text-sm leading-relaxed shadow-xs ${
                 message.sender === 'user'
                   ? 'bg-blue-600 text-white rounded-tr-none'
@@ -251,7 +252,7 @@ export default function CopilotMessageList({
                 </div>
               )}
 
-              {message.sender === 'user' ? (
+              {message.sender === 'user' || message.isNotice ? (
                 <p className="whitespace-pre-line text-left">{message.text}</p>
               ) : (
                 <FormattedMessageText text={message.text} />

@@ -26,6 +26,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -37,6 +38,7 @@ import tools.jackson.databind.ObjectMapper;
 
 class AiAcademicPolicyTest {
     private static final String KEY = "local-private-test-key";
+    private static final String OOP_QUESTION = "Tóm tắt các tính chất của Lập trình Hướng đối tượng (OOP)";
     private static final String OUTSIDE = "Xin lỗi, tôi là trợ lý AI học thuật của Smart Academic Forum. "
             + "Tôi chỉ hỗ trợ các câu hỏi liên quan đến học tập, giảng dạy và nghiên cứu. "
             + "Bạn vui lòng đặt câu hỏi phù hợp với phạm vi này nhé!";
@@ -63,6 +65,7 @@ class AiAcademicPolicyTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            OOP_QUESTION,
             "Giai thich vong lap va sua loi Java trong bai tap cua em",
             "Solve this quadratic equation step by step.",
             "Giải thích nguyên nhân lịch sử của Cách mạng công nghiệp.",
@@ -237,6 +240,18 @@ class AiAcademicPolicyTest {
         assertEquals(503, error.getStatusCode().value());
         assertFalse(error.getReason().contains(KEY));
         assertFalse(error.getReason().contains("internal provider payload"));
+    }
+
+    @Test void upstreamOutageReportsServiceInterruptionForAnAcademicQuestion() {
+        ReflectionTestUtils.setField(ai, "apiFormat", "openai");
+        server.expect(request -> assertTrue(
+                        openAiBody(request).path("messages").path(0).path("content").asText().contains("SAF moderation input")))
+                .andRespond(withStatus(HttpStatusCode.valueOf(521)).body("internal provider payload " + KEY));
+
+        var error = assertThrows(ResponseStatusException.class, () -> ai.chat(OOP_QUESTION));
+
+        assertEquals(503, error.getStatusCode().value());
+        assertEquals("Dịch vụ AI đang tạm gián đoạn. Vui lòng thử lại sau.", error.getReason());
     }
 
     @Test void localSecretProtectionStopsEchoBeforeOutputReview() {
