@@ -356,9 +356,8 @@ public class RegistrationService {
 
     @Transactional
     public void setPassword(String setupToken, String password, String confirmation) {
-        if (password == null || password.length() < 12 || password.length() > 72
-                || !password.matches(".*[A-Za-z].*") || !password.matches(".*[0-9].*") || !password.equals(confirmation))
-            throw bad("Mật khẩu cần 12-72 ký tự, gồm chữ và số; xác nhận phải trùng khớp.");
+        if (!PasswordPolicy.isValid(password)) throw bad(PasswordPolicy.REQUIREMENTS);
+        if (!password.equals(confirmation)) throw bad("Mật khẩu xác nhận không khớp.");
         if (setupToken == null || !setupToken.matches("^[A-Za-z0-9_-]{43}$"))
             throw bad("Bạn cần xác thực OTP trước khi thiết lập mật khẩu.");
         String setupHash = hash(setupToken);

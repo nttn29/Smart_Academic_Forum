@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import CustomSelect from '../../../components/common/CustomSelect';
+import { MIN_PASSWORD_LENGTH, PASSWORD_REQUIREMENTS, isNewPasswordValid } from '../../../utils/passwordPolicy';
 
 const schoolEmail = /^[A-Za-z0-9._%+-]+@dtu\.edu\.vn$/i;
 const accountEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -144,11 +145,11 @@ export default function RegistrationFlow({ route, navigate }) {
         <div className="dtu-error-banner" role="alert">Bạn cần xác thực mã OTP trước khi thiết lập mật khẩu.</div>
         {link('Nhập mã OTP', '/verify-otp')}
       </> : <>
-        <p className="dtu-form-sub">Mật khẩu cần 12-72 ký tự, gồm chữ và số.</p>
+        <p className="dtu-form-sub">{PASSWORD_REQUIREMENTS}</p>
         {error && <div className="dtu-error-banner" role="alert">{error}</div>}
         <form className="dtu-form" onSubmit={event => {
-          if (password.length < 12 || password.length > 72 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password) || password !== confirmPassword)
-            return (event.preventDefault(), setError('Mật khẩu cần 12-72 ký tự, gồm chữ và số; xác nhận phải trùng khớp.'));
+          if (!isNewPasswordValid(password)) return (event.preventDefault(), setError(PASSWORD_REQUIREMENTS));
+          if (password !== confirmPassword) return (event.preventDefault(), setError('Mật khẩu xác nhận không khớp.'));
           submit(event, 'set-password', { setupToken, password, confirmPassword }, () => {
             sessionStorage.removeItem('saf-setup-token');
             sessionStorage.removeItem('saf-verify-email');
@@ -158,7 +159,7 @@ export default function RegistrationFlow({ route, navigate }) {
             window.setTimeout(() => navigate('/login'), 1800);
           });
         }}>
-          <div className="dtu-form-group"><label className="dtu-label" htmlFor="new-password">Mật khẩu mới</label><input className="dtu-input dtu-plain-input" id="new-password" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} required /></div>
+          <div className="dtu-form-group"><label className="dtu-label" htmlFor="new-password">Mật khẩu mới</label><input className="dtu-input dtu-plain-input" id="new-password" type="password" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={72} value={password} onChange={e => setPassword(e.target.value)} required /></div>
           <div className="dtu-form-group"><label className="dtu-label" htmlFor="confirm-password">Xác nhận mật khẩu</label><input className="dtu-input dtu-plain-input" id="confirm-password" type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required /></div>
           <button className="dtu-submit-btn" disabled={busy}>{busy ? 'Đang lưu...' : 'Hoàn tất và kích hoạt'}</button>
         </form>

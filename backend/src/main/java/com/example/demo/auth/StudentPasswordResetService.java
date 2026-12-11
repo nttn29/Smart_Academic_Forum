@@ -3,7 +3,6 @@ package com.example.demo.auth;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Locale;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -14,8 +13,6 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class StudentPasswordResetService {
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final Pattern LETTER = Pattern.compile("[A-Za-z]");
-    private static final Pattern DIGIT = Pattern.compile("[0-9]");
     private static final String STUDENT_PROFILE = """
             s.is_active = ?
             AND (s.account_id = a.id OR (s.account_id IS NULL AND LOWER(s.email) = LOWER(a.email)))
@@ -91,11 +88,8 @@ public class StudentPasswordResetService {
     @Transactional
     public boolean reset(String identifier, String otp, String password, String confirmation) {
         if (otp == null || !otp.matches("[0-9]{6}")) throw bad("Vui lòng nhập đủ 6 chữ số của mã OTP.");
-        if (password == null || password.length() < 12 || password.getBytes(StandardCharsets.UTF_8).length > 72
-                || !password.equals(password.strip()) || !LETTER.matcher(password).find()
-                || !DIGIT.matcher(password).find() || !password.equals(confirmation)) {
-            throw bad("Mật khẩu cần ít nhất 12 ký tự, tối đa 72 byte, gồm chữ và số; xác nhận phải trùng khớp.");
-        }
+        if (!PasswordPolicy.isValid(password)) throw bad(PasswordPolicy.REQUIREMENTS);
+        if (!password.equals(confirmation)) throw bad("Mật khẩu xác nhận không khớp.");
         StudentAccount account = findStudent(identifier);
         if (account == null) return false;
 

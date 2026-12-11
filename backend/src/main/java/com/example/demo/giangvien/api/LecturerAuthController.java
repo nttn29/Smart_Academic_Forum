@@ -1,5 +1,6 @@
 package com.example.demo.giangvien.api;
 
+import com.example.demo.auth.PasswordPolicy;
 import com.example.demo.giangvien.model.Lecturer;
 import com.example.demo.giangvien.repository.LecturerRepository;
 
@@ -172,8 +173,8 @@ public class LecturerAuthController {
         if (currentPassword == null || currentPassword.trim().isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Vui lòng nhập mật khẩu hiện tại!"));
         }
-        if (newPassword == null || newPassword.trim().length() < 6) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Mật khẩu mới phải có ít nhất 6 ký tự!"));
+        if (!PasswordPolicy.isValid(newPassword)) {
+            return ResponseEntity.badRequest().body(Map.of("message", PasswordPolicy.REQUIREMENTS));
         }
         if (!newPassword.equals(confirmPassword)) {
             return ResponseEntity.badRequest().body(Map.of("message", "Mật khẩu xác nhận không khớp!"));

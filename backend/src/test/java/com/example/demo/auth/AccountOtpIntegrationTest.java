@@ -68,8 +68,8 @@ class AccountOtpIntegrationTest {
         assertTrue(matcher.find());
         assertFalse(emailText.contains("?token="));
         String otp = matcher.group(1);
-        assertEquals(401, call("POST", "/api/auth/account/login", "{\"email\":\"otpstudent@dtu.edu.vn\",\"password\":\"StudentPass123\"}").statusCode());
-        assertEquals(400, call("POST", "/api/auth/account/set-password", "{\"password\":\"StudentPass123\",\"confirmPassword\":\"StudentPass123\"}").statusCode());
+        assertEquals(401, call("POST", "/api/auth/account/login", "{\"email\":\"otpstudent@dtu.edu.vn\",\"password\":\"StudentPass12345\"}").statusCode());
+        assertEquals(400, call("POST", "/api/auth/account/set-password", "{\"password\":\"StudentPass12345\",\"confirmPassword\":\"StudentPass12345\"}").statusCode());
         String wrong = otp.equals("000000") ? "000001" : "000000";
         assertEquals(400, call("POST", "/api/auth/account/verify-otp", "{\"email\":\"otpstudent@dtu.edu.vn\",\"otp\":\"" + wrong + "\"}").statusCode());
         var verified = call("POST", "/api/auth/account/verify-otp", "{\"email\":\"otpstudent@dtu.edu.vn\",\"otp\":\"" + otp + "\"}");
@@ -77,9 +77,9 @@ class AccountOtpIntegrationTest {
         String setupToken = mapper.readTree(verified.body()).path("setupToken").asText();
         assertEquals(43, setupToken.length());
         assertEquals(400, call("POST", "/api/auth/account/verify-otp", "{\"email\":\"otpstudent@dtu.edu.vn\",\"otp\":\"" + otp + "\"}").statusCode());
-        assertEquals(200, call("POST", "/api/auth/account/set-password", "{\"setupToken\":\"" + setupToken + "\",\"password\":\"StudentPass123\",\"confirmPassword\":\"StudentPass123\"}").statusCode());
-        assertEquals(400, call("POST", "/api/auth/account/set-password", "{\"setupToken\":\"" + setupToken + "\",\"password\":\"StudentPass456\",\"confirmPassword\":\"StudentPass456\"}").statusCode());
-        assertEquals(200, call("POST", "/api/auth/account/login", "{\"email\":\"otpstudent@dtu.edu.vn\",\"password\":\"StudentPass123\"}").statusCode());
+        assertEquals(200, call("POST", "/api/auth/account/set-password", "{\"setupToken\":\"" + setupToken + "\",\"password\":\"StudentPass12345\",\"confirmPassword\":\"StudentPass12345\"}").statusCode());
+        assertEquals(400, call("POST", "/api/auth/account/set-password", "{\"setupToken\":\"" + setupToken + "\",\"password\":\"StudentPass45678\",\"confirmPassword\":\"StudentPass45678\"}").statusCode());
+        assertEquals(200, call("POST", "/api/auth/account/login", "{\"email\":\"otpstudent@dtu.edu.vn\",\"password\":\"StudentPass12345\"}").statusCode());
     }
 
     private void createResetAccount(String email, String code) {

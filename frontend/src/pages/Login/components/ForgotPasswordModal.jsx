@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { MIN_PASSWORD_LENGTH, PASSWORD_REQUIREMENTS, isNewPasswordValid } from '../../../utils/passwordPolicy';
 
 async function postReset(action, body) {
   const response = await fetch(`/api/auth/account/${action}`, {
@@ -79,10 +80,7 @@ export default function ForgotPasswordModal({ initialIdentifier, onClose }) {
   function resetPassword(event) {
     event.preventDefault();
     if (!/^[0-9]{6}$/.test(otp)) return setError('Vui lòng nhập đủ 6 chữ số của mã OTP.');
-    if (password.length < 12 || new TextEncoder().encode(password).length > 72
-      || password !== password.trim() || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
-      return setError('Mật khẩu cần ít nhất 12 ký tự, tối đa 72 byte, gồm chữ và số.');
-    }
+    if (!isNewPasswordValid(password)) return setError(PASSWORD_REQUIREMENTS);
     if (password !== confirmation) return setError('Mật khẩu xác nhận không khớp.');
     submit('reset-password', { identifier, otp, password, confirmPassword: confirmation }, () => {
       setOtp('');
@@ -127,8 +125,8 @@ export default function ForgotPasswordModal({ initialIdentifier, onClose }) {
           <div className="dtu-form-group">
             <label className="dtu-label" htmlFor="forgot-password">Mật khẩu mới</label>
             <input id="forgot-password" className="dtu-input dtu-plain-input" type="password" autoComplete="new-password"
-              required minLength={12} maxLength={72} value={password} onChange={event => setPassword(event.target.value)} />
-            <small>Ít nhất 12 ký tự, gồm chữ và số.</small>
+              required minLength={MIN_PASSWORD_LENGTH} maxLength={72} value={password} onChange={event => setPassword(event.target.value)} />
+            <small>{PASSWORD_REQUIREMENTS}</small>
           </div>
           <div className="dtu-form-group">
             <label className="dtu-label" htmlFor="forgot-confirm">Xác nhận mật khẩu mới</label>

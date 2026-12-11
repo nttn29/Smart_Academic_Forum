@@ -104,29 +104,33 @@ export default function BaiViet({
             {selected.reports} báo cáo
           </span>
         </div>
-        <Field label="Ghi chú kiểm duyệt">
-          <textarea
-            rows={4}
-            placeholder="Nhập lý do hoặc ghi chú (bắt buộc khi từ chối)..."
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </Field>
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
+        {selected.status === 'pending' && (
+          <>
+              <Field label="Ghi chú kiểm duyệt">
+                <textarea
+                  rows={4}
+                  placeholder="Nhập lý do hoặc ghi chú (bắt buộc khi từ chối)..."
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              </Field>
+              {error && (
+                <p role="alert" className="error">
+                  {error}
+                </p>
+              )}
+              <div className="actions">
+                <button className="reject" onClick={() => moderate('rejected')}>
+                  <X size={17} />
+                  Từ chối
+                </button>
+                <button className="primary" onClick={() => moderate('approved')}>
+                  <Check size={17} />
+                  Duyệt bài viết
+                </button>
+              </div>
+          </>
         )}
-        <div className="actions">
-          <button className="reject" onClick={() => moderate('rejected')}>
-            <X size={17} />
-            Từ chối
-          </button>
-          <button className="primary" onClick={() => moderate('approved')}>
-            <Check size={17} />
-            Duyệt bài viết
-          </button>
-        </div>
         </> : <Empty text="Chưa có bài viết." />}
       </Card>
     </div>

@@ -1,5 +1,6 @@
 package com.example.demo.student.auth.api;
 
+import com.example.demo.auth.PasswordPolicy;
 import com.example.demo.student.auth.dto.LoginDto;
 import com.example.demo.student.auth.model.Student;
 import com.example.demo.student.auth.repository.StudentRepository;
@@ -100,8 +101,8 @@ public class StudentAuthController {
         if (currentPassword == null || currentPassword.trim().isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Vui lòng nhập mật khẩu hiện tại!"));
         }
-        if (newPassword == null || newPassword.trim().isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Vui lòng nhập mật khẩu mới!"));
+        if (!PasswordPolicy.isValid(newPassword)) {
+            return ResponseEntity.badRequest().body(Map.of("message", PasswordPolicy.REQUIREMENTS));
         }
         if (!newPassword.equals(confirmPassword)) {
             return ResponseEntity.badRequest().body(Map.of("message", "Mật khẩu xác nhận không khớp!"));

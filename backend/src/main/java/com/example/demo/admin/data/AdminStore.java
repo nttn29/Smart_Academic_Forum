@@ -252,8 +252,15 @@ public class AdminStore {
         if ("rejected".equals(status) && (note == null || note.isBlank())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rejection note is required");
         }
-        requireUpdated(jdbc.update("UPDATE dbo.posts SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
-                status, id));
+        int updated = jdbc.update("""
+            UPDATE dbo.posts SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'
+            """, status, id);
+        if (updated == 0) {
+            if (jdbc.queryForObject("SELECT COUNT(*) FROM dbo.posts WHERE id=?", Integer.class, id) == 0) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bài viết.");
+            }
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Bài viết đã được kiểm duyệt. Chỉ bài đang chờ duyệt mới có thể xử lý.");
+        }
     }
 
     public void setDocumentHidden(long id, boolean hidden) {

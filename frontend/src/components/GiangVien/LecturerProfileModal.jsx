@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { MIN_PASSWORD_LENGTH, PASSWORD_REQUIREMENTS, isNewPasswordValid } from '../../utils/passwordPolicy';
 import {
   AlertCircle,
   ArrowLeft,
@@ -200,8 +201,8 @@ export default function LecturerProfileModal({
       setConfirmPasswordError('Vui lòng nhập mật khẩu mới');
       return;
     }
-    if (newPassword.trim().length < 6) {
-      setConfirmPasswordError('Mật khẩu mới phải có ít nhất 6 ký tự');
+    if (!isNewPasswordValid(newPassword)) {
+      setConfirmPasswordError(PASSWORD_REQUIREMENTS);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -456,7 +457,7 @@ export default function LecturerProfileModal({
                       setPasswordForm((prev) => ({ ...prev, newPassword: event.target.value }));
                       if (confirmPasswordError) setConfirmPasswordError('');
                     }}
-                    placeholder="Nhập mật khẩu mới (tối thiểu 6 ký tự)"
+                    placeholder={`Nhập mật khẩu mới (tối thiểu ${MIN_PASSWORD_LENGTH} ký tự)`}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 pr-10 text-xs sm:text-sm text-slate-800 outline-none focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
                   />
                   <button

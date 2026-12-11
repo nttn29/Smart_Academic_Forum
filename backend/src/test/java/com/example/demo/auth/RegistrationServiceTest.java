@@ -52,8 +52,8 @@ class RegistrationServiceTest {
         assertEquals("PENDING_VERIFICATION", jdbc.queryForObject("SELECT status FROM user_accounts", String.class));
         assertNull(jdbc.queryForObject("SELECT password_hash FROM user_accounts", String.class));
         assertNotNull(jdbc.queryForObject("SELECT password FROM students", String.class));
-        assertThrows(ResponseStatusException.class, () -> accounts().login("student@dtu.edu.vn", "StudentPass123"));
-        assertThrows(ResponseStatusException.class, () -> service.setPassword("not-verified", "StudentPass123", "StudentPass123"));
+        assertThrows(ResponseStatusException.class, () -> accounts().login("student@dtu.edu.vn", "StudentPass12345"));
+        assertThrows(ResponseStatusException.class, () -> service.setPassword("not-verified", "StudentPass12345", "StudentPass12345"));
         String code = otp(0);
         assertNotEquals(code, jdbc.queryForObject("SELECT token_hash FROM account_verification_tokens", String.class).trim());
         String wrong = code.equals("000000") ? "000001" : "000000";
@@ -63,14 +63,15 @@ class RegistrationServiceTest {
         assertEquals(43, setupToken.length());
         assertThrows(ResponseStatusException.class, () -> service.verifyOtp("student@dtu.edu.vn", code));
         assertThrows(ResponseStatusException.class, () -> service.setPassword(setupToken, "short", "short"));
-        service.setPassword(setupToken, "StudentPass123", "StudentPass123");
+        assertThrows(ResponseStatusException.class, () -> service.setPassword(setupToken, "StudentPass1234", "StudentPass1234"));
+        service.setPassword(setupToken, "StudentPass12345", "StudentPass12345");
         assertEquals("ACTIVE", jdbc.queryForObject("SELECT status FROM user_accounts", String.class));
         assertTrue(jdbc.queryForObject("SELECT is_active FROM students", Boolean.class));
-        assertTrue(new BCryptPasswordEncoder().matches("StudentPass123", jdbc.queryForObject("SELECT password_hash FROM user_accounts", String.class)));
-        assertEquals("student", accounts().login("student@dtu.edu.vn", "StudentPass123").role());
+        assertTrue(new BCryptPasswordEncoder().matches("StudentPass12345", jdbc.queryForObject("SELECT password_hash FROM user_accounts", String.class)));
+        assertEquals("student", accounts().login("student@dtu.edu.vn", "StudentPass12345").role());
         assertThrows(ResponseStatusException.class, () -> accounts().login("student@dtu.edu.vn", "Password@2026"));
         assertThrows(ResponseStatusException.class, () -> accounts().login("student@dtu.edu.vn", "password123"));
-        assertThrows(ResponseStatusException.class, () -> service.setPassword(setupToken, "StudentPass456", "StudentPass456"));
+        assertThrows(ResponseStatusException.class, () -> service.setPassword(setupToken, "StudentPass45678", "StudentPass45678"));
     }
 
     @Test void expiredAndFiveFailedOtpsRequireResendWithCooldown() {
@@ -104,9 +105,9 @@ class RegistrationServiceTest {
         String newOtp = otp(1);
         assertThrows(ResponseStatusException.class, () -> service.verifyOtp("lecturer@example.test", firstOtp));
         String setupToken = service.verifyOtp("lecturer@example.test", newOtp);
-        service.setPassword(setupToken, "LecturerPass123", "LecturerPass123");
+        service.setPassword(setupToken, "LecturerPass1234", "LecturerPass1234");
         assertTrue(jdbc.queryForObject("SELECT is_active FROM lecturers", Boolean.class));
-        assertEquals("lecturer", accounts().login("lecturer@example.test", "LecturerPass123").role());
+        assertEquals("lecturer", accounts().login("lecturer@example.test", "LecturerPass1234").role());
     }
 
     @Test void deletedStudentCanRegisterSameIdentityWithNewOtpAndAccount() {
@@ -114,9 +115,9 @@ class RegistrationServiceTest {
         service.register(request);
         long oldAccount = jdbc.queryForObject("SELECT id FROM user_accounts", Long.class);
         String oldSetup = service.verifyOtp(request.email(), otp(0));
-        service.setPassword(oldSetup, "StudentPass123", "StudentPass123");
+        service.setPassword(oldSetup, "StudentPass12345", "StudentPass12345");
         var auth = accounts();
-        String oldToken = auth.login(request.email(), "StudentPass123").token();
+        String oldToken = auth.login(request.email(), "StudentPass12345").token();
         jdbc.update("UPDATE students SET is_deleted=1,is_active=false");
         jdbc.update("UPDATE user_accounts SET status='DELETED',is_active=false");
 
@@ -129,11 +130,11 @@ class RegistrationServiceTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM students", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT is_deleted FROM students", Integer.class));
         assertEquals("PENDING_VERIFICATION", jdbc.queryForObject("SELECT status FROM user_accounts WHERE id=?", String.class, newAccount));
-        assertThrows(ResponseStatusException.class, () -> auth.login(request.email(), "StudentPass123"));
-        assertThrows(ResponseStatusException.class, () -> service.setPassword(oldSetup, "StudentPass456", "StudentPass456"));
+        assertThrows(ResponseStatusException.class, () -> auth.login(request.email(), "StudentPass12345"));
+        assertThrows(ResponseStatusException.class, () -> service.setPassword(oldSetup, "StudentPass45678", "StudentPass45678"));
         String setup = service.verifyOtp(request.email(), otp(1));
-        service.setPassword(setup, "StudentPass456", "StudentPass456");
-        assertEquals("student", auth.login(request.email(), "StudentPass456").role());
+        service.setPassword(setup, "StudentPass45678", "StudentPass45678");
+        assertEquals("student", auth.login(request.email(), "StudentPass45678").role());
         assertThrows(ResponseStatusException.class, () -> auth.authenticate("Bearer " + oldToken));
         assertEquals("DELETED", jdbc.queryForObject("SELECT status FROM user_accounts WHERE id=?", String.class, oldAccount));
         assertNull(jdbc.queryForObject("SELECT password_hash FROM user_accounts WHERE id=?", String.class, oldAccount));
@@ -144,7 +145,7 @@ class RegistrationServiceTest {
         service.register(request);
         assertEquals(409, assertThrows(ResponseStatusException.class, () -> service.register(request)).getStatusCode().value());
         String setup = service.verifyOtp(request.email(), otp(0));
-        service.setPassword(setup, "StudentPass123", "StudentPass123");
+        service.setPassword(setup, "StudentPass12345", "StudentPass12345");
         assertEquals(409, assertThrows(ResponseStatusException.class, () -> service.register(request)).getStatusCode().value());
         jdbc.update("UPDATE students SET is_deleted=1,is_active=false");
         jdbc.update("UPDATE user_accounts SET status='DELETED',is_active=false");
