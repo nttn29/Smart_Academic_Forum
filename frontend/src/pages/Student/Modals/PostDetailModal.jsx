@@ -4,6 +4,7 @@ import AccountAvatar from '../../../components/common/AccountAvatar';
 import { ExternalLink, Eye, Share2, ThumbsUp, X, ArrowLeft } from 'lucide-react';
 import { extractPostLinks } from '../../../utils/postLinks';
 import { copyPostPermalink } from '../../../utils/postPermalink';
+import { formatPostTime } from '../../../utils/postTime';
 
 import { currentUser } from '../Data/forumData';
 import CommentForm from './CommentForm';
@@ -65,6 +66,16 @@ export default function PostDetailModal({
   const [commentsList, setCommentsList] = useState(post?.comments || []);
   const [isUpvoted, setIsUpvoted] = useState(post?.stats?.isUpvoted || false);
   const [upvotesCount, setUpvotesCount] = useState(post?.stats?.upvotes || 0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const publishedTime = formatPostTime(post?.createdAt, nowMs);
+  const { nextUpdateAt } = publishedTime;
+
+  useEffect(() => {
+    if (!isOpen || nextUpdateAt == null) return undefined;
+    const delay = Math.max(1, nextUpdateAt - Date.now() + 1);
+    const timer = window.setTimeout(() => setNowMs(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, nextUpdateAt]);
 
   // Đồng bộ bình luận và dữ liệu khi mở modal hoặc post thay đổi
   useEffect(() => {
@@ -499,7 +510,13 @@ export default function PostDetailModal({
               <h3 className="font-bold text-sm text-[#0F2942]">{cleanText(post.author?.name || 'Sinh viên')}</h3>
               <p className="text-xs text-slate-500">
                 {post.author?.role || 'Sinh viên'} • {post.author?.cohort || 'Khóa K28'} •{' '}
-                <span className="text-slate-400">{post.createdAt || 'Vừa xong'}</span>
+                <time
+                  dateTime={publishedTime.iso}
+                  title={publishedTime.exact}
+                  className="text-slate-400"
+                >
+                  {publishedTime.label}
+                </time>
               </p>
             </div>
           </div>

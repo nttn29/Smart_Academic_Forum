@@ -27,10 +27,9 @@ export default function GroupMessageList({ group, messages, typingUsers, loading
   }, [messages]);
 
   return <div ref={list} className="flex-1 p-3 sm:p-5 overflow-y-auto space-y-3">
-    <div className="bg-blue-50/70 border border-blue-200/80 rounded-xl p-3 text-xs text-slate-700">
-      <p className="font-semibold text-[#0F2942] mb-1">Mô tả không gian làm việc:</p>
-      <p>{group.description}</p>
-      <div className="mt-2 text-[10px] text-blue-600 font-medium flex items-center gap-1"><Shield size={12} />Tuân thủ Quy chế Liêm chính Học thuật ĐH Duy Tân</div>
+    <div className="flex items-center gap-1 rounded-xl border border-blue-200/80 bg-blue-50/70 p-3 text-[10px] font-medium text-blue-600">
+      <Shield size={12} />
+      Tuân thủ Quy chế Liêm chính Học thuật ĐH Duy Tân
     </div>
     {hasMore && <button type="button" disabled={loading} onClick={onLoadOlder} className="block mx-auto text-xs text-blue-600 hover:underline">{loading ? 'Đang tải...' : 'Tải tin nhắn cũ'}</button>}
     {messages.length ? messages.map((message) => {
