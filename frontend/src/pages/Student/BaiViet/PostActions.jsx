@@ -11,14 +11,10 @@ export default function PostActions({
   onQuickCommentSubmit,
   onRequireLogin,
   onOpenPostDetail,
+  onCopyLink,
   onShowToast,
   onToggleUpvote
 }) {
-  const handleShare = () => {
-    navigator.clipboard?.writeText(window.location.href);
-    if (onShowToast) onShowToast('Đã sao chép link chia sẻ bài viết!', 'info');
-  };
-
   const handleImageSelect = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -62,7 +58,8 @@ export default function PostActions({
 
         <button
           type="button"
-          onClick={handleShare}
+          onClick={onCopyLink}
+          aria-label="Chia sẻ bài viết"
           className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 font-medium cursor-pointer"
         >
           <Share2 size={14} />

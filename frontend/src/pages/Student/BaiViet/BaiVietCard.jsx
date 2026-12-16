@@ -263,6 +263,7 @@ export default function BaiVietCard({
         onQuickCommentSubmit={handleQuickCommentSubmit}
         onRequireLogin={onRequireLogin}
         onOpenPostDetail={() => onOpenPostDetail(post)}
+        onCopyLink={handleCopyLink}
         onShowToast={onShowToast}
         onToggleUpvote={() => onToggleUpvote(post.id)}
       />
