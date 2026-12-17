@@ -109,12 +109,7 @@ public class ForumController {
             posts = postRepository.findAllByOrderByIsPinnedDescCreatedAtDesc();
         }
 
-        List<Map<String, Object>> responseList = new ArrayList<>();
-        for (Post p : posts) {
-            if (isApproved(p)) responseList.add(mapPostToDto(p, true));
-        }
-
-        return ResponseEntity.ok(responseList);
+        return ResponseEntity.ok(mapPostsToDto(posts.stream().filter(ForumController::isApproved).toList()));
     }
 
     // 1b. API: LẤY DANH SÁCH BÀI VIẾT CỦA CHÍNH TÀI KHOẢN HIỆN TẠI (BAO GỒM CHỜ DUYỆT / ĐÃ DUYỆT / TỪ CHỐI)
@@ -122,11 +117,7 @@ public class ForumController {
     public ResponseEntity<?> getMyPosts() {
         Account account = Account.current();
         List<Post> posts = postRepository.findByAuthorIdOrderByCreatedAtDesc(account.code());
-        List<Map<String, Object>> responseList = new ArrayList<>();
-        for (Post p : posts) {
-            responseList.add(mapPostToDto(p, true));
-        }
-        return ResponseEntity.ok(responseList);
+        return ResponseEntity.ok(mapPostsToDto(posts));
     }
 
     // 2. API: XEM CHI TIẾT 1 BÀI VIẾT KÈM TOÀN BỘ BÌNH LUẬN & ĐÁP ÁN XÁC THỰC
@@ -280,7 +271,7 @@ public class ForumController {
         postRepository.save(post);
 
         if (notifications != null) {
-            notifications.notifyLecturerComment(post, savedComment, parentComment);
+            notifications.notifyComment(post, savedComment, parentComment, Account.current());
         }
 
         return ResponseEntity.status(HttpStatus.CREATED).body(savedComment);
@@ -596,8 +587,30 @@ public class ForumController {
         return ResponseEntity.ok(result);
     }
 
-    // Helper map Post sang cấu trúc JSON chuẩn Frontend
+    private Map<Long, String> currentPostAvatars(List<Post> posts) {
+        List<Long> ids = posts.stream().map(Post::getId).filter(java.util.Objects::nonNull).toList();
+        Map<Long, String> avatars = new LinkedHashMap<>();
+        for (int start = 0; start < ids.size(); start += 500) {
+            for (PostRepository.CurrentAvatar avatar :
+                    postRepository.findCurrentAvatars(ids.subList(start, Math.min(start + 500, ids.size())))) {
+                if (avatar.getAvatarUrl() != null && !avatar.getAvatarUrl().isBlank()) {
+                    avatars.put(avatar.getPostId(), avatar.getAvatarUrl());
+                }
+            }
+        }
+        return avatars;
+    }
+
+    private List<Map<String, Object>> mapPostsToDto(List<Post> posts) {
+        Map<Long, String> avatars = currentPostAvatars(posts);
+        return posts.stream().map(post -> mapPostToDto(post, true, avatars)).toList();
+    }
+
     private Map<String, Object> mapPostToDto(Post p, boolean includeComments) {
+        return mapPostToDto(p, includeComments, currentPostAvatars(List.of(p)));
+    }
+
+    private Map<String, Object> mapPostToDto(Post p, boolean includeComments, Map<Long, String> avatars) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", p.getId());
         map.put("type", p.getType());
@@ -631,7 +644,7 @@ public class ForumController {
         author.put("name", p.getAuthorName());
         author.put("role", p.getAuthorRole());
         author.put("cohort", p.getAuthorCohort());
-        author.put("avatar", p.getAuthorAvatar());
+        author.put("avatar", avatars.getOrDefault(p.getId(), p.getAuthorAvatar()));
         map.put("author", author);
 
         // Stats

@@ -2,6 +2,7 @@ package com.example.demo.chat.api;
 
 import com.example.demo.auth.UserAccountService;
 import com.example.demo.chat.model.ChatAttachment;
+import com.example.demo.chat.model.ChatGroupInvitation.RecipientRole;
 import com.example.demo.chat.service.ChatAttachmentService;
 import com.example.demo.chat.service.ChatService;
 import java.nio.charset.StandardCharsets;
@@ -54,6 +55,25 @@ public class LecturerGroupController {
     @GetMapping
     public List<ChatService.GroupView> list(@RequestHeader(value = "Authorization", required = false) String authorization) {
         return chat.lecturerGroups(actor(authorization));
+    }
+
+    @GetMapping("/invitations")
+    public List<ChatService.GroupInvitationView> invitations(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        return chat.groupInvitations(actor(authorization), RecipientRole.LECTURER);
+    }
+
+    @PostMapping("/{groupId}/invitations/accept")
+    public ResponseEntity<Void> acceptInvitation(@PathVariable Long groupId,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        chat.acceptLecturerInvitation(groupId, actor(authorization));
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{groupId}/invitations")
+    public ResponseEntity<Void> declineInvitation(@PathVariable Long groupId,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        chat.declineInvitation(groupId, actor(authorization), RecipientRole.LECTURER);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}/messages")

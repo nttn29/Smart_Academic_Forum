@@ -73,6 +73,49 @@ public class AiChatService {
         }
     }
 
+    public ChatResponse chatWithLibrary(String message, List<String> history, String attachmentContext,
+            AiLibrarySearchService.Result search, GeminiSettings settings) {
+        if (settings.isApiKeyMissing()) throw geminiClient.missingKey();
+
+        List<MatchedResource> documents = search.sources().stream().map(AiLibrarySearchService.Source::document).toList();
+        List<Map<String, Object>> excerpts = new ArrayList<>();
+        for (int i = 0; i < search.sources().size(); i++) {
+            var source = search.sources().get(i);
+            excerpts.add(Map.of("source", i + 1, "title", Objects.toString(source.document().title(), ""),
+                    "subjectCode", Objects.toString(source.document().subjectCode(), ""),
+                    "excerpt", source.excerpt()));
+        }
+        Map<String, Object> input = new LinkedHashMap<>();
+        input.put("question", message);
+        input.put("conversationHistory", recentTurns(history, 12, 1200));
+        input.put("libraryRequested", search.libraryRequested());
+        input.put("lecturerLibraryOnly", search.lecturerOnly());
+        input.put("librarySources", excerpts);
+        if (attachmentContext != null && !attachmentContext.isBlank()) {
+            input.put("previousAttachmentContext", truncate(attachmentContext, 14_000));
+        }
+
+        String instructions = """
+                Máy chủ đã tra cứu Kho tài liệu SAF theo quyền người dùng. Dùng librarySources để tìm và trả lời.
+                Khi gợi ý tài liệu hoặc dùng trích đoạn, dẫn số có thật theo dạng [Nguồn 1]. Chỉ gọi một nhận định
+                là có căn cứ trong kho khi trích đoạn tương ứng hỗ trợ nhận định đó. Mục không có trích đoạn
+                chỉ dùng để gợi ý tệp theo tiêu đề hoặc mã môn. Không tự tạo tên tài liệu, số nguồn hoặc đường dẫn.
+                Khi người dùng hỏi riêng kho giảng viên, chỉ dùng danh sách kho giảng viên. Nếu họ yêu cầu tìm
+                trong kho và danh sách trống, nói rõ chưa tìm thấy tài liệu phù hợp trong kho đã yêu cầu.
+                Nếu cần kiến thức học thuật chung, tách rõ khỏi phần dựa trên tài liệu. Khi hỏi tên tệp hoặc
+                nội dung cụ thể của SAF mà không có nguồn đủ căn cứ, trả lời rằng chưa có dữ liệu xác nhận.
+                """;
+        try {
+            String reply = policy.generate("tra cứu kho và hỏi đáp học thuật", instructions, input, false,
+                    List.of(), Map.of("resources", documents), settings);
+            return new ChatResponse(reply, documents);
+        } catch (AiAcademicPolicy.Refusal refusal) {
+            return new ChatResponse(refusal.getReason());
+        } catch (Exception error) {
+            throw geminiClient.aiError(error, geminiClient.resolveErrorMessage(error, "tra cứu và hỏi đáp học thuật"));
+        }
+    }
+
     public ChatResponse chatWithAttachment(
             String message,
             AttachmentSearchResult attachment,

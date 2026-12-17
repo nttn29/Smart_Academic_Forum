@@ -68,8 +68,8 @@ class AccountOtpIntegrationTest {
         assertTrue(matcher.find());
         assertFalse(emailText.contains("?token="));
         String otp = matcher.group(1);
-        assertEquals(401, call("POST", "/api/auth/account/login", "{\"email\":\"otpstudent@dtu.edu.vn\",\"password\":\"StudentPass12345\"}").statusCode());
-        assertEquals(400, call("POST", "/api/auth/account/set-password", "{\"password\":\"StudentPass12345\",\"confirmPassword\":\"StudentPass12345\"}").statusCode());
+        assertEquals(401, call("POST", "/api/auth/account/login", "{\"email\":\"otpstudent@dtu.edu.vn\",\"password\":\"StudyAb!\"}").statusCode());
+        assertEquals(400, call("POST", "/api/auth/account/set-password", "{\"password\":\"StudyAb!\",\"confirmPassword\":\"StudyAb!\"}").statusCode());
         String wrong = otp.equals("000000") ? "000001" : "000000";
         assertEquals(400, call("POST", "/api/auth/account/verify-otp", "{\"email\":\"otpstudent@dtu.edu.vn\",\"otp\":\"" + wrong + "\"}").statusCode());
         var verified = call("POST", "/api/auth/account/verify-otp", "{\"email\":\"otpstudent@dtu.edu.vn\",\"otp\":\"" + otp + "\"}");
@@ -77,9 +77,9 @@ class AccountOtpIntegrationTest {
         String setupToken = mapper.readTree(verified.body()).path("setupToken").asText();
         assertEquals(43, setupToken.length());
         assertEquals(400, call("POST", "/api/auth/account/verify-otp", "{\"email\":\"otpstudent@dtu.edu.vn\",\"otp\":\"" + otp + "\"}").statusCode());
-        assertEquals(200, call("POST", "/api/auth/account/set-password", "{\"setupToken\":\"" + setupToken + "\",\"password\":\"StudentPass12345\",\"confirmPassword\":\"StudentPass12345\"}").statusCode());
-        assertEquals(400, call("POST", "/api/auth/account/set-password", "{\"setupToken\":\"" + setupToken + "\",\"password\":\"StudentPass45678\",\"confirmPassword\":\"StudentPass45678\"}").statusCode());
-        assertEquals(200, call("POST", "/api/auth/account/login", "{\"email\":\"otpstudent@dtu.edu.vn\",\"password\":\"StudentPass12345\"}").statusCode());
+        assertEquals(200, call("POST", "/api/auth/account/set-password", "{\"setupToken\":\"" + setupToken + "\",\"password\":\"StudyAb!\",\"confirmPassword\":\"StudyAb!\"}").statusCode());
+        assertEquals(400, call("POST", "/api/auth/account/set-password", "{\"setupToken\":\"" + setupToken + "\",\"password\":\"StudyCd!\",\"confirmPassword\":\"StudyCd!\"}").statusCode());
+        assertEquals(200, call("POST", "/api/auth/account/login", "{\"email\":\"otpstudent@dtu.edu.vn\",\"password\":\"StudyAb!\"}").statusCode());
     }
 
     private void createResetAccount(String email, String code) {
@@ -99,7 +99,7 @@ class AccountOtpIntegrationTest {
     private HttpResponse<String> reset(String identifier, String otp) throws Exception {
         return call("POST", "/api/auth/account/reset-password",
                 mapper.writeValueAsString(new AccountController.ResetPasswordRequest(
-                        identifier, otp, "NewStudentPassword123", "NewStudentPassword123")));
+                        identifier, otp, "ResetAb!", "ResetAb!")));
     }
 
     private String codeFrom(SimpleMailMessage message) {
@@ -153,9 +153,9 @@ class AccountOtpIntegrationTest {
                 .header("Authorization", "Bearer " + oldToken).build();
         assertEquals(401, http.send(profile, HttpResponse.BodyHandlers.discarding()).statusCode());
         assertEquals(200, call("POST", "/api/auth/account/login",
-                "{\"email\":\"" + email + "\",\"password\":\"NewStudentPassword123\"}").statusCode());
+                "{\"email\":\"" + email + "\",\"password\":\"ResetAb!\"}").statusCode());
         String profileHash = jdbc.queryForObject("SELECT password FROM students WHERE student_id = ?", String.class, identifier);
-        assertTrue(new BCryptPasswordEncoder().matches("NewStudentPassword123", profileHash));
+        assertTrue(new BCryptPasswordEncoder().matches("ResetAb!", profileHash));
     }
 
     @Test void expiredCodesAreRejectedAndFiveWrongAttemptsLockTheReplacement() throws Exception {

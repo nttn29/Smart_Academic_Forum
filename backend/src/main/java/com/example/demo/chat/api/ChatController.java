@@ -1,5 +1,6 @@
 package com.example.demo.chat.api;
 
+import com.example.demo.chat.model.ChatGroupInvitation.RecipientRole;
 import com.example.demo.chat.service.ChatService;
 import com.example.demo.student.auth.model.Student;
 import java.util.List;
@@ -7,6 +8,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/groups")
@@ -16,7 +18,8 @@ public class ChatController {
 
     public record CreateGroupRequest(String name, String code, String description, String faculty, boolean isPublic) {}
     public record SendRequest(String content, String clientMessageId, List<Long> attachmentIds) {}
-    public record JoinInviteRequest(String inviteToken) {}
+    public record InvitePreviewRequest(String inviteToken) {}
+    public record JoinInviteRequest(String inviteToken, Boolean accepted) {}
 
     private Student actor(String authorization) { return chat.authenticate(authorization); }
 
@@ -35,7 +38,36 @@ public class ChatController {
     @PostMapping("/join-invite")
     public ChatService.GroupView joinInvite(@RequestHeader(value = "Authorization", required = false) String authorization,
                                             @RequestBody JoinInviteRequest request) {
-        return chat.joinByInvite(request.inviteToken(), actor(authorization));
+        Student student = actor(authorization);
+        if (!Boolean.TRUE.equals(request.accepted())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bạn cần xác nhận tham gia nhóm.");
+        }
+        return chat.joinByInvite(request.inviteToken(), student);
+    }
+
+    @PostMapping("/join-invite/preview")
+    public ChatService.GroupInvitationView previewInvite(@RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestBody InvitePreviewRequest request) {
+        actor(authorization);
+        return chat.previewInvite(request.inviteToken());
+    }
+
+    @GetMapping("/invitations")
+    public List<ChatService.GroupInvitationView> invitations(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        return chat.groupInvitations(actor(authorization).getId(), RecipientRole.STUDENT);
+    }
+
+    @PostMapping("/{groupId}/invitations/accept")
+    public ChatService.GroupView acceptInvitation(@PathVariable Long groupId,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return chat.acceptStudentInvitation(groupId, actor(authorization));
+    }
+
+    @DeleteMapping("/{groupId}/invitations")
+    public ResponseEntity<Void> declineInvitation(@PathVariable Long groupId,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        chat.declineInvitation(groupId, actor(authorization).getId(), RecipientRole.STUDENT);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{groupId}")

@@ -33,6 +33,9 @@ public class ForumNotificationService {
     public static final String TYPE_LECTURER_POST = "LECTURER_POST";
     public static final String TYPE_LECTURER_REPLY_COMMENT = "LECTURER_REPLY_COMMENT";
     public static final String TYPE_LECTURER_COMMENT_POST = "LECTURER_COMMENT_POST";
+    public static final String TYPE_POST_LIKE = "POST_LIKE";
+    public static final String TYPE_POST_COMMENT = "POST_COMMENT";
+    public static final String TYPE_COMMENT_REPLY = "COMMENT_REPLY";
     public static final String WS_DESTINATION = "/queue/forum/notifications";
 
     private final ForumNotificationRepository notifications;
@@ -88,77 +91,66 @@ public class ForumNotificationService {
         runAfterCommit(() -> broadcastToAllStudents(dto));
     }
 
-    public void notifyLecturerComment(Post post, Comment savedComment, @Nullable Comment parentComment) {
-        if (post == null || savedComment == null || !isLecturerRole(savedComment.getAuthorRole())) {
+    public void notifyComment(Post post, Comment comment, @Nullable Comment parentComment, Account actor) {
+        String replyRecipient = parentComment == null ? ""
+                : studentRecipient(parentComment.getAuthorRole(), parentComment.getAuthorId(), actor);
+        String postRecipient = studentRecipient(post.getAuthorRole(), post.getAuthorId(), actor);
+        boolean lecturer = isLecturerRole(actor.role());
+        String description = buildCommentDescription(preview(comment.getContent(), 160), preview(post.getTitle(), 160));
+
+        if (!replyRecipient.isEmpty()) {
+            saveInteraction(post, comment.getId(), actor, replyRecipient,
+                    lecturer ? TYPE_LECTURER_REPLY_COMMENT : TYPE_COMMENT_REPLY,
+                    " đã trả lời bình luận của bạn", description);
+        }
+
+        if (!postRecipient.isEmpty() && !postRecipient.equalsIgnoreCase(replyRecipient)) {
+            String action;
+            if (parentComment != null) {
+                action = " đã bình luận trong bài viết của bạn";
+            } else if ("question".equalsIgnoreCase(post.getType())) {
+                action = " đã trả lời câu hỏi của bạn";
+            } else {
+                action = " đã bình luận bài viết của bạn";
+            }
+            saveInteraction(post, comment.getId(), actor, postRecipient,
+                    lecturer ? TYPE_LECTURER_COMMENT_POST : TYPE_POST_COMMENT, action, description);
+        }
+    }
+
+    public void notifyPostLike(Post post, Account actor) {
+        String recipient = studentRecipient(post.getAuthorRole(), post.getAuthorId(), actor);
+        if (recipient.isEmpty() || notifications.existsByTypeAndPostIdAndActorCodeAndActorRole(
+                TYPE_POST_LIKE, post.getId(), actor.code(), actor.role())) {
             return;
         }
-        String lecturerName = safeName(savedComment.getAuthorName(), "Giảng viên");
-        String lecturerCode = safeTrim(savedComment.getAuthorId());
-        if (lecturerCode.isEmpty()) {
-            lecturerCode = "lecturer";
-        }
-        String replySnippet = preview(savedComment.getContent(), 160);
-        String postTitle = preview(post.getTitle(), 160);
-        String desc = buildCommentDescription(replySnippet, postTitle);
+        saveInteraction(post, null, actor, recipient, TYPE_POST_LIKE,
+                " đã thích bài viết của bạn", preview(post.getTitle(), 160));
+    }
+
+    private static String studentRecipient(String role, String code, Account actor) {
+        if (!isStudentRole(role)) return "";
+        String recipient = safeTrim(code);
+        return isStudentRole(actor.role()) && recipient.equalsIgnoreCase(actor.code()) ? "" : recipient;
+    }
+
+    private void saveInteraction(Post post, @Nullable Long commentId, Account actor, String recipient,
+                                 String type, String action, String description) {
+        String name = safeName(actor.name(), isLecturerRole(actor.role()) ? "Giảng viên" : "Thành viên");
         String subject = safeTrim(post.getSubjectCode());
-
-        Set<String> notifiedRecipients = new HashSet<>();
-
-        // 1. Giảng viên trả lời trực tiếp bình luận của sinh viên
-        if (parentComment != null && isStudentRole(parentComment.getAuthorRole())) {
-            String parentAuthor = safeTrim(parentComment.getAuthorId());
-            if (!parentAuthor.isEmpty() && !parentAuthor.equalsIgnoreCase(lecturerCode)) {
-                ForumNotification replyNotif = new ForumNotification();
-                replyNotif.setType(TYPE_LECTURER_REPLY_COMMENT);
-                replyNotif.setRecipientCode(parentAuthor);
-                replyNotif.setActorCode(lecturerCode);
-                replyNotif.setActorName(lecturerName);
-                replyNotif.setActorRole("lecturer");
-                replyNotif.setPostId(post.getId());
-                replyNotif.setCommentId(savedComment.getId());
-                replyNotif.setSubjectCode(subject.isEmpty() ? null : subject);
-                replyNotif.setTitle(truncate(lecturerName + " đã trả lời bình luận của bạn", 300));
-                replyNotif.setDescription(truncate(desc, 1000));
-
-                ForumNotification saved = notifications.save(replyNotif);
-                Map<String, Object> dto = toDto(saved, true);
-                runAfterCommit(() -> sendToStudentCode(parentAuthor, dto));
-                notifiedRecipients.add(parentAuthor.toLowerCase(Locale.ROOT));
-            }
-        }
-
-        // 2. Giảng viên trả lời / bình luận trên bài viết / câu hỏi của sinh viên
-        if (isStudentRole(post.getAuthorRole())) {
-            String postAuthor = safeTrim(post.getAuthorId());
-            if (!postAuthor.isEmpty()
-                    && !postAuthor.equalsIgnoreCase(lecturerCode)
-                    && !notifiedRecipients.contains(postAuthor.toLowerCase(Locale.ROOT))) {
-                String title;
-                if (parentComment != null) {
-                    title = lecturerName + " đã bình luận trong bài viết của bạn";
-                } else if ("question".equalsIgnoreCase(post.getType())) {
-                    title = lecturerName + " đã trả lời câu hỏi của bạn";
-                } else {
-                    title = lecturerName + " đã bình luận bài viết của bạn";
-                }
-
-                ForumNotification postNotif = new ForumNotification();
-                postNotif.setType(TYPE_LECTURER_COMMENT_POST);
-                postNotif.setRecipientCode(postAuthor);
-                postNotif.setActorCode(lecturerCode);
-                postNotif.setActorName(lecturerName);
-                postNotif.setActorRole("lecturer");
-                postNotif.setPostId(post.getId());
-                postNotif.setCommentId(savedComment.getId());
-                postNotif.setSubjectCode(subject.isEmpty() ? null : subject);
-                postNotif.setTitle(truncate(title, 300));
-                postNotif.setDescription(truncate(desc, 1000));
-
-                ForumNotification saved = notifications.save(postNotif);
-                Map<String, Object> dto = toDto(saved, true);
-                runAfterCommit(() -> sendToStudentCode(postAuthor, dto));
-            }
-        }
+        ForumNotification item = new ForumNotification();
+        item.setType(type);
+        item.setRecipientCode(recipient);
+        item.setActorCode(actor.code());
+        item.setActorName(truncate(name, 255));
+        item.setActorRole(actor.role());
+        item.setPostId(post.getId());
+        item.setCommentId(commentId);
+        item.setSubjectCode(subject.isEmpty() ? null : subject);
+        item.setTitle(truncate(name + action, 300));
+        item.setDescription(truncate(description, 1000));
+        notifications.save(item);
+        runAfterCommit(() -> sendToStudentCode(recipient));
     }
 
     public List<Map<String, Object>> listForCurrentAccount(int limit) {
@@ -263,10 +255,12 @@ public class ForumNotificationService {
         }
     }
 
-    private void sendToStudentCode(String studentCode, Map<String, Object> payload) {
+    private void sendToStudentCode(String studentCode) {
         if (messaging == null || jdbc == null || studentCode == null || studentCode.isBlank()) {
             return;
         }
+        // Fetch personal notification contents through the authenticated HTTP endpoint.
+        Map<String, Boolean> payload = Map.of("refresh", true);
         try {
             jdbc.query(
                     """

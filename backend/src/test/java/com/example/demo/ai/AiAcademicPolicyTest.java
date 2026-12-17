@@ -7,6 +7,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.example.demo.ai.dto.ChatResponse.MatchedResource;
 import com.example.demo.ai.service.AiAttachmentResourceService.AttachmentSearchResult;
 import com.example.demo.ai.service.AiCopilotService;
+import com.example.demo.ai.service.AiLibrarySearchService;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -164,6 +165,35 @@ class AiAcademicPolicyTest {
         assertEquals(RESTRICTED, result.reply());
         assertTrue(result.resources().isEmpty());
         assertNull(result.attachmentContext());
+    }
+
+    @Test void libraryExcerptsAndCitationsAreReviewedBeforeReturningSources() {
+        var document = new MatchedResource(24L, "Slide kiến trúc phần mềm", "SWE301", "Slide", "notes.pdf", "GV", true);
+        String excerpt = "Kiến trúc phân lớp tách giao diện, xử lý nghiệp vụ và truy cập dữ liệu.";
+        var source = new AiLibrarySearchService.Source(document, excerpt);
+        var search = new AiLibrarySearchService.Result(true, true, List.of(source));
+        expect("SAF moderation input", "ALLOW", (system, content) -> {
+            var input = content.path("input");
+            assertTrue(input.path("lecturerLibraryOnly").asBoolean());
+            assertEquals(excerpt, input.path("librarySources").path(0).path("excerpt").asText());
+            assertFalse(system.contains(excerpt));
+        });
+        expect("Tác vụ do máy chủ yêu cầu", "Xem phần kiến trúc phân lớp [Nguồn 1].");
+        expect("SAF moderation output", "ALLOW", (system, content) ->
+                assertEquals(24, content.path("additionalOutput").path("resources").path(0).path("id").asLong()));
+        var reply = ai.chatWithLibrary("Tìm tài liệu kiến trúc phần mềm trong kho giảng viên.", List.of(), null, search);
+        assertEquals(List.of(document), reply.resources());
+        assertTrue(reply.reply().contains("[Nguồn 1]"));
+    }
+
+    @Test void unsafeSourceTextDoesNotReturnAnAnswerOrResourceLinks() {
+        var document = new MatchedResource(24L, "Tên tài liệu", "SWE301", "Slide", "notes.pdf", "GV", true);
+        var source = new AiLibrarySearchService.Source(document, "Nội dung tham chiếu không được bộ kiểm duyệt chấp nhận.");
+        var search = new AiLibrarySearchService.Result(true, true, List.of(source));
+        expect("SAF moderation input", "RESTRICTED");
+        var reply = ai.chatWithLibrary("Tìm tài liệu kiến trúc phần mềm trong kho giảng viên.", List.of(), null, search);
+        assertEquals(RESTRICTED, reply.reply());
+        assertTrue(reply.resources().isEmpty());
     }
 
     @Test void structuredEndpointsShareTheGuard() {

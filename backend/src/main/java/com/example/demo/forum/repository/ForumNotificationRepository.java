@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface ForumNotificationRepository extends JpaRepository<ForumNotification, Long> {
 
+    boolean existsByTypeAndPostIdAndActorCodeAndActorRole(String type, Long postId, String actorCode, String actorRole);
+
     @Query("""
             SELECT n FROM ForumNotification n
             WHERE n.recipientCode IS NULL OR n.recipientCode = :recipientCode

@@ -2,6 +2,7 @@ package com.example.demo.chat.service;
 
 import com.example.demo.chat.auth.ChatTokenService;
 import com.example.demo.chat.model.*;
+import com.example.demo.chat.model.ChatGroupInvitation.RecipientRole;
 import com.example.demo.chat.repository.*;
 import com.example.demo.student.auth.model.Student;
 import com.example.demo.student.auth.repository.StudentRepository;
@@ -23,6 +24,7 @@ public class ChatService {
     private final StudentRepository students;
     private final ChatGroupRepository groups;
     private final ChatMemberRepository members;
+    private final ChatGroupInvitationRepository invitations;
     private final ChatMessageRepository messages;
     private final ChatAttachmentRepository attachments;
     private final ApplicationEventPublisher events;
@@ -33,13 +35,14 @@ public class ChatService {
     private static final SecureRandom INVITE_RANDOM = new SecureRandom();
 
     public ChatService(ChatTokenService tokens, StudentRepository students, ChatGroupRepository groups,
-                       ChatMemberRepository members, ChatMessageRepository messages,
+                       ChatMemberRepository members, ChatGroupInvitationRepository invitations, ChatMessageRepository messages,
                        ChatAttachmentRepository attachments, ApplicationEventPublisher events,
                        com.example.demo.auth.UserAccountService userAccounts, org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.tokens = tokens;
         this.students = students;
         this.groups = groups;
         this.members = members;
+        this.invitations = invitations;
         this.messages = messages;
         this.attachments = attachments;
         this.events = events;
@@ -100,6 +103,7 @@ public class ChatService {
     public record GroupView(Long id, String name, String code, String description, String faculty,
                             boolean isPublic, long membersCount, String role) {}
     public record CreatedLecturerGroup(GroupView group, String inviteToken) {}
+    public record GroupInvitationView(Long groupId, String groupName, String inviterName) {}
     public record MemberView(Long id, String studentId, String name, String avatarUrl, String role) {}
     public record AttachmentView(Long id, String name, String contentType, long size, String sender, Instant createdAt) {}
     public record MessageView(Long id, Long groupId, Long senderId, String senderName, String avatarUrl,
@@ -174,14 +178,25 @@ public class ChatService {
         return group.inviteToken;
     }
 
-    @Transactional
-    public GroupView joinByInvite(String token, Student student) {
+    private ChatGroup invitedGroup(String token) {
         if (token == null || !token.matches("[A-Za-z0-9_-]{32}"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mã mời không hợp lệ.");
         ChatGroup group = groups.findByInviteToken(token)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy lời mời nhóm."));
         if (!token.equals(group.inviteToken))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy lời mời nhóm.");
+        return group;
+    }
+
+    @Transactional(readOnly = true)
+    public GroupInvitationView previewInvite(String token) {
+        ChatGroup group = invitedGroup(token);
+        return new GroupInvitationView(group.id, group.name, null);
+    }
+
+    @Transactional
+    public GroupView joinByInvite(String token, Student student) {
+        ChatGroup group = invitedGroup(token);
         if (!members.existsByGroupIdAndStudentId(group.id, student.getId())) {
             ChatMember member = new ChatMember(); member.group = group; member.student = student;
             members.save(member);
@@ -202,14 +217,68 @@ public class ChatService {
 
     @Transactional
     public GroupView invite(Long groupId, Student actor, String studentCode) {
-        ChatGroup group = group(groupId);
+        ChatGroup group = lockGroup(groupId);
         if (group.creator == null || !group.creator.getId().equals(actor.getId())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        Student invitee = students.findByStudentId(studentCode).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        if (!members.existsByGroupIdAndStudentId(groupId, invitee.getId())) {
-            ChatMember member = new ChatMember(); member.group = group; member.student = invitee;
-            members.save(member);
+        Student invitee = students.findByStudentId(studentCode)
+                .filter(student -> Boolean.TRUE.equals(student.getIsActive()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sinh viên đang hoạt động."));
+        boolean alreadyMember = members.existsByGroupIdAndStudentId(groupId, invitee.getId());
+        if (!group.isPublic) {
+            if (alreadyMember) throw new ResponseStatusException(HttpStatus.CONFLICT, "Sinh viên đã là thành viên nhóm.");
+            queueInvitation(group, invitee.getId(), RecipientRole.STUDENT);
+        } else if (!alreadyMember) {
+            addStudentMember(group, invitee);
         }
         return view(group, actor.getId());
+    }
+
+    private ChatGroup lockGroup(Long id) {
+        return groups.findWithLockById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy nhóm."));
+    }
+
+    private void addStudentMember(ChatGroup group, Student student) {
+        ChatMember member = new ChatMember();
+        member.group = group;
+        member.student = student;
+        members.save(member);
+    }
+
+    private void queueInvitation(ChatGroup group, Long recipientId, RecipientRole role) {
+        if (invitations.findByGroupIdAndRecipientIdAndRecipientRole(group.id, recipientId, role).isPresent()) return;
+        ChatGroupInvitation invitation = new ChatGroupInvitation();
+        invitation.group = group;
+        invitation.recipientId = recipientId;
+        invitation.recipientRole = role;
+        invitations.save(invitation);
+    }
+
+    @Transactional(readOnly = true)
+    public List<GroupInvitationView> groupInvitations(Long recipientId, RecipientRole role) {
+        return invitations.findByRecipientIdAndRecipientRoleOrderByIdDesc(recipientId, role).stream()
+                .map(invitation -> new GroupInvitationView(invitation.group.id, invitation.group.name,
+                        invitation.group.creator == null ? null : invitation.group.creator.getFullName()))
+                .toList();
+    }
+
+    private ChatGroupInvitation pendingInvitation(Long groupId, Long recipientId, RecipientRole role) {
+        return invitations.findByGroupIdAndRecipientIdAndRecipientRole(groupId, recipientId, role)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy nhóm."));
+    }
+
+    @Transactional
+    public GroupView acceptStudentInvitation(Long groupId, Student student) {
+        ChatGroup group = lockGroup(groupId);
+        ChatGroupInvitation invitation = pendingInvitation(groupId, student.getId(), RecipientRole.STUDENT);
+        if (!members.existsByGroupIdAndStudentId(groupId, student.getId())) addStudentMember(group, student);
+        invitations.delete(invitation);
+        return view(group, student.getId());
+    }
+
+    @Transactional
+    public void declineInvitation(Long groupId, Long recipientId, RecipientRole role) {
+        lockGroup(groupId);
+        invitations.delete(pendingInvitation(groupId, recipientId, role));
     }
 
     @Transactional
@@ -218,6 +287,7 @@ public class ChatService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
         if ("OWNER".equals(member.role)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Trưởng nhóm không thể rời nhóm.");
         members.delete(member);
+        events.publishEvent(new MemberRemovedEvent(groupId, student.getId()));
     }
 
     @Transactional
@@ -334,14 +404,42 @@ public class ChatService {
 
     @Transactional
     public GroupView inviteLecturer(Long groupId, Student owner, Long accountId) {
-        ChatGroup group = group(groupId);
+        ChatGroup group = lockGroup(groupId);
         if (group.creator == null || !group.creator.getId().equals(owner.getId())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        requireActiveLecturer(accountId);
+        boolean alreadyMember = hasLecturerMember(groupId, accountId);
+        if (!group.isPublic) {
+            if (alreadyMember) throw new ResponseStatusException(HttpStatus.CONFLICT, "Giảng viên đã là thành viên nhóm.");
+            queueInvitation(group, accountId, RecipientRole.LECTURER);
+        } else if (!alreadyMember) {
+            addLecturerMember(groupId, accountId);
+        }
+        return view(group, owner.getId());
+    }
+
+    private void requireActiveLecturer(Long accountId) {
         if (accountId == null || accountId <= 0 || jdbc.query("SELECT a.id FROM user_accounts a JOIN lecturers l ON l.account_id = a.id OR (l.account_id IS NULL AND l.email = a.email) WHERE a.id = ? AND a.role = 'LECTURER' AND a.is_active = ? AND a.status = 'ACTIVE' AND l.is_active = ?",
                 (row, index) -> row.getLong(1), accountId, true, true).isEmpty())
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        if (jdbc.query("SELECT id FROM chat_group_lecturers WHERE group_id = ? AND account_id = ?", (row, index) -> row.getLong(1), groupId, accountId).isEmpty())
-            jdbc.update("INSERT INTO chat_group_lecturers(group_id, account_id, joined_at) VALUES (?, ?, ?)", groupId, accountId, java.sql.Timestamp.from(Instant.now()));
-        return view(group, owner.getId());
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy giảng viên đang hoạt động.");
+    }
+
+    private boolean hasLecturerMember(Long groupId, Long accountId) {
+        return !jdbc.query("SELECT id FROM chat_group_lecturers WHERE group_id = ? AND account_id = ?",
+                (row, index) -> row.getLong(1), groupId, accountId).isEmpty();
+    }
+
+    private void addLecturerMember(Long groupId, Long accountId) {
+        jdbc.update("INSERT INTO chat_group_lecturers(group_id, account_id, joined_at) VALUES (?, ?, ?)",
+                groupId, accountId, java.sql.Timestamp.from(Instant.now()));
+    }
+
+    @Transactional
+    public void acceptLecturerInvitation(Long groupId, Long accountId) {
+        lockGroup(groupId);
+        ChatGroupInvitation invitation = pendingInvitation(groupId, accountId, RecipientRole.LECTURER);
+        requireActiveLecturer(accountId);
+        if (!hasLecturerMember(groupId, accountId)) addLecturerMember(groupId, accountId);
+        invitations.delete(invitation);
     }
 
     @Transactional
@@ -409,6 +507,7 @@ public class ChatService {
         if (accountId.equals(group(groupId).lecturerOwnerAccountId))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Giảng viên tạo nhóm không thể rời nhóm.");
         jdbc.update("DELETE FROM chat_group_lecturers WHERE group_id = ? AND account_id = ?", groupId, accountId);
+        events.publishEvent(new LecturerRemovedEvent(groupId, accountId));
     }
 
     @Transactional

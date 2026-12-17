@@ -183,6 +183,16 @@ public class SqlServerBootstrap implements ApplicationRunner {
         jdbc.execute("IF COL_LENGTH('dbo.chat_groups', 'created_by_lecturer_account_id') IS NULL ALTER TABLE dbo.chat_groups ADD created_by_lecturer_account_id BIGINT NULL");
         jdbc.execute("IF COL_LENGTH('dbo.chat_groups', 'invite_token') IS NULL ALTER TABLE dbo.chat_groups ADD invite_token VARCHAR(64) NULL");
         jdbc.execute("""
+                IF OBJECT_ID(N'dbo.chat_group_invitations', N'U') IS NULL
+                CREATE TABLE dbo.chat_group_invitations (
+                    id BIGINT IDENTITY(1,1) PRIMARY KEY,
+                    group_id BIGINT NOT NULL REFERENCES dbo.chat_groups(id) ON DELETE CASCADE,
+                    recipient_id BIGINT NOT NULL,
+                    recipient_role VARCHAR(16) NOT NULL,
+                    created_at DATETIMEOFFSET(6) NOT NULL,
+                    CONSTRAINT uq_chat_group_invitation UNIQUE (group_id, recipient_role, recipient_id)
+                );
+
                 IF OBJECT_ID(N'dbo.chat_members', N'U') IS NULL
                 CREATE TABLE dbo.chat_members (
                     id BIGINT IDENTITY(1,1) PRIMARY KEY,

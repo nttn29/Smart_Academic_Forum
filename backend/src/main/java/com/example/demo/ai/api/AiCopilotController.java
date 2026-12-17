@@ -10,6 +10,7 @@ import com.example.demo.ai.dto.SummarizeRequest;
 import com.example.demo.ai.dto.SummarizeResponse;
 import com.example.demo.ai.service.AiAttachmentResourceService;
 import com.example.demo.ai.service.AiCopilotService;
+import com.example.demo.ai.service.AiLibrarySearchService;
 import com.example.demo.auth.Account;
 import com.example.demo.auth.AuthRateLimiter;
 import com.example.demo.resource_hub.ResourceHubService;
@@ -39,11 +40,12 @@ public class AiCopilotController {
     private final AiCopilotService aiCopilotService;
     private final ResourceHubService resources;
     private final AiAttachmentResourceService attachmentResourceService;
+    private final AiLibrarySearchService library;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final AuthRateLimiter limits;
 
     public AiCopilotController(AiCopilotService aiCopilotService, ResourceHubService resources) {
-        this(aiCopilotService, resources, null, new AuthRateLimiter());
+        this(aiCopilotService, resources, null, new AuthRateLimiter(), null);
     }
 
     @Autowired
@@ -51,11 +53,13 @@ public class AiCopilotController {
             AiCopilotService aiCopilotService,
             ResourceHubService resources,
             @Autowired(required = false) AiAttachmentResourceService attachmentResourceService,
-            AuthRateLimiter limits) {
+            AuthRateLimiter limits,
+            AiLibrarySearchService library) {
         this.aiCopilotService = aiCopilotService;
         this.resources = resources;
         this.attachmentResourceService = attachmentResourceService;
         this.limits = limits;
+        this.library = library;
     }
 
     /**
@@ -121,6 +125,12 @@ public class AiCopilotController {
         String safeAttachmentContext = request.attachmentContext() == null ? null : request.attachmentContext().trim();
         if (safeAttachmentContext != null && safeAttachmentContext.length() > 16_000) {
             safeAttachmentContext = safeAttachmentContext.substring(0, 16_000);
+        }
+        if (library != null) {
+            var search = library.search(trimmedMessage, safeHistory);
+            if (search.libraryRequested() || !search.sources().isEmpty()) {
+                return aiCopilotService.chatWithLibrary(trimmedMessage, safeHistory, safeAttachmentContext, search);
+            }
         }
         return aiCopilotService.chatWithContext(trimmedMessage, null, safeHistory, safeAttachmentContext);
     }

@@ -3,6 +3,7 @@ package com.example.demo.ai.service;
 import com.example.demo.ai.dto.ChatResponse.MatchedResource;
 import com.example.demo.resource_hub.ResourceDocument;
 import com.example.demo.resource_hub.ResourceDocumentRepository;
+import com.example.demo.resource_hub.ResourceHubService.FileResult;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -208,6 +209,20 @@ public class AiAttachmentResourceService {
                 .limit(Math.clamp(limit, 1, 5))
                 .map(ScoredDocument::document)
                 .toList();
+    }
+
+    boolean canReadLibraryFile(String fileName) {
+        String extension = extensionOf(fileName == null ? "" : fileName);
+        return "pdf".equals(extension) || "txt".equals(extension) || OOXML_EXTS.contains(extension);
+    }
+
+    String extractLibraryText(FileResult file) {
+        if (file.bytes().length > MAX_FILE_BYTES) return "";
+        String extension = extensionOf(file.name() == null ? "" : file.name());
+        if ("pdf".equals(extension)) return extractPdfText(file.bytes());
+        if (OOXML_EXTS.contains(extension)) return extractOoxmlText(file.bytes(), extension);
+        if ("txt".equals(extension)) return clamp(new String(file.bytes(), StandardCharsets.UTF_8), MAX_EXTRACTED_CHARS);
+        return "";
     }
 
     String extractPdfText(byte[] bytes) {

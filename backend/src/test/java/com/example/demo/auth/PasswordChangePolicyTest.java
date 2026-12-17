@@ -16,7 +16,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 class PasswordChangePolicyTest {
-    private static final String MINIMUM_VALID = "StudentPass12345";
+    private static final String MINIMUM_VALID = "StudyAb!";
     private final UserAccountService accounts = mock(UserAccountService.class);
     private final StudentRepository students = mock(StudentRepository.class);
     private final LecturerRepository lecturers = mock(LecturerRepository.class);
@@ -25,18 +25,19 @@ class PasswordChangePolicyTest {
 
     @Test void verifiesLengthByteLimitAndRequiredCharacters() {
         assertTrue(PasswordPolicy.isValid(MINIMUM_VALID));
-        assertFalse(PasswordPolicy.isValid("StudentPass1234"));
-        assertFalse(PasswordPolicy.isValid("abcdef"));
-        assertFalse(PasswordPolicy.isValid("a".repeat(16)));
-        assertFalse(PasswordPolicy.isValid("1".repeat(16)));
+        assertFalse(PasswordPolicy.isValid("StudyA!"));
+        assertFalse(PasswordPolicy.isValid("studyab!"));
+        assertFalse(PasswordPolicy.isValid("Studyabc"));
+        assertFalse(PasswordPolicy.isValid("Study ab"));
+        assertTrue(PasswordPolicy.isValid("Đabcdef!"));
         assertFalse(PasswordPolicy.isValid(" " + MINIMUM_VALID));
-        assertTrue(PasswordPolicy.isValid("A1" + "ế".repeat(23) + "x"));
-        assertFalse(PasswordPolicy.isValid("A1" + "ế".repeat(24)));
+        assertTrue(PasswordPolicy.isValid("A!" + "ế".repeat(23) + "x"));
+        assertFalse(PasswordPolicy.isValid("A!" + "ế".repeat(24)));
     }
 
     @Test void studentChangeRejectsShortPasswordBeforeAnyWrites() {
         var controller = new StudentAuthController(students, lecturers, null, accounts);
-        assertEquals(HttpStatus.BAD_REQUEST, controller.changePassword(request("Pass12")).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, controller.changePassword(request("StudyA!")).getStatusCode());
         verifyNoInteractions(students, accounts);
         assertEquals(HttpStatus.OK, controller.changePassword(request(MINIMUM_VALID)).getStatusCode());
         verify(accounts).login("STUDENT01", "Old123");
@@ -48,7 +49,7 @@ class PasswordChangePolicyTest {
         request.setAttribute("account", new Account(1L, "LECTURER01", "lecturer", "Test", null, null));
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         var controller = new LecturerAuthController(lecturers, null, accounts);
-        assertEquals(HttpStatus.BAD_REQUEST, controller.changeLecturerPassword(request("Pass12")).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, controller.changeLecturerPassword(request("StudyA!")).getStatusCode());
         verifyNoInteractions(lecturers, accounts);
         assertEquals(HttpStatus.OK, controller.changeLecturerPassword(request(MINIMUM_VALID)).getStatusCode());
         verify(accounts).login("LECTURER01", "Old123");

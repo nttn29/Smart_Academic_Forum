@@ -123,7 +123,7 @@ class ForumControllerTest {
         Comment body = (Comment) response.getBody();
         assertEquals(2L, body.getParentCommentId());
         assertEquals("Nested reply", body.getContent());
-        verify(notifications).notifyLecturerComment(post, body, parent);
+        verify(notifications).notifyComment(post, body, parent, com.example.demo.auth.Account.current());
     }
 
     @Test

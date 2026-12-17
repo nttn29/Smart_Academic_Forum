@@ -60,6 +60,28 @@ public class ResourceHubService {
         };
         return documents.findAll(filter, PageRequest.of(page, size, Sort.by("id").descending())).stream().map(this::view).toList();
     }
+    @Transactional(readOnly = true)
+    public List<ResourceDocument> findAiCandidates(List<String> terms, Set<String> subjectCodes, boolean lecturerOnly) {
+        Account.current();
+        Specification<ResourceDocument> filter = (root, query, builder) -> {
+            var matches = new ArrayList<jakarta.persistence.criteria.Predicate>();
+            if (!subjectCodes.isEmpty()) matches.add(root.get("subjectCode").in(subjectCodes));
+            for (String term : terms) {
+                String escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+                String pattern = "%" + escaped + "%";
+                for (String field : List.of("title", "subjectCode", "tags", "description", "fileName")) {
+                    matches.add(builder.like(builder.lower(root.get(field)), pattern, '\\'));
+                }
+            }
+            var visible = builder.and(builder.isFalse(root.get("hidden")), builder.isNotNull(root.get("storageKey")),
+                    builder.notEqual(root.get("storageKey"), ""));
+            if (lecturerOnly) visible = builder.and(visible, builder.equal(root.get("uploaderRole"), "lecturer"));
+            return matches.isEmpty() ? visible : builder.and(visible, builder.or(matches.toArray(jakarta.persistence.criteria.Predicate[]::new)));
+        };
+        return documents.findAll(filter, PageRequest.of(0, 100, Sort.by("id").descending()))
+                .getContent();
+    }
+
     private ResourceDocument require(Long id) {
         Account actor = Account.current();
         ResourceDocument document = documents.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -106,7 +128,13 @@ public class ResourceHubService {
     public record FileResult(byte[] bytes, String type, String name) {}
     @Transactional(readOnly = true)
     public FileResult file(Long id) {
-        ResourceDocument document = require(id);
+        return storedResourceFile(require(id));
+    }
+    @Transactional(readOnly = true)
+    public FileResult fileForAi(Long id) {
+        return storedResourceFile(requireAiDocument(id));
+    }
+    private FileResult storedResourceFile(ResourceDocument document) {
         return new FileResult(storage.read(Area.RESOURCE, document.storageKey), document.contentType, document.fileName);
     }
     @Transactional(readOnly = true)
@@ -118,6 +146,10 @@ public class ResourceHubService {
     }
     @Transactional(readOnly = true)
     public List<String> documentPages(Long id) {
+        ResourceDocument document = requireAiDocument(id);
+        return previews.pages(document.storageKey, document.fileName, document.contentType, 100_000);
+    }
+    private ResourceDocument requireAiDocument(Long id) {
         ResourceDocument document = require(id);
         if (document.hidden || document.storageKey.isBlank()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
@@ -125,7 +157,7 @@ public class ResourceHubService {
         if (document.fileSize != null && document.fileSize > 8L * 1024 * 1024) {
             throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "Tài liệu vượt quá 8 MB để Copilot đọc.");
         }
-        return previews.pages(document.storageKey, document.fileName, document.contentType, 100_000);
+        return document;
     }
     @Transactional
     public FileResult download(Long id) {

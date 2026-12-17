@@ -33,6 +33,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 class ForumNotificationServiceTest {
 
+    private static final Account LECTURER = new Account(1L, "GV-001", "lecturer", "ThS. Nguyễn Minh Nhật", "", "CNTT");
+    private static final Account STUDENT = new Account(2L, "SV-001", "student", "Sinh viên A", "", "CNTT");
+
     private ForumNotificationRepository notifications;
     private ForumNotificationReadRepository reads;
     private ForumNotificationService service;
@@ -121,7 +124,7 @@ class ForumNotificationServiceTest {
         reply.setAuthorRole("lecturer");
         reply.setContent("Em cần dùng priority queue để tối ưu độ phức tạp.");
 
-        service.notifyLecturerComment(post, reply, parent);
+        service.notifyComment(post, reply, parent, LECTURER);
 
         ArgumentCaptor<ForumNotification> captor = ArgumentCaptor.forClass(ForumNotification.class);
         verify(notifications, times(2)).save(captor.capture());
@@ -157,9 +160,102 @@ class ForumNotificationServiceTest {
         reply.setAuthorRole("lecturer");
         reply.setContent("Đúng hướng rồi em nhé!");
 
-        service.notifyLecturerComment(post, reply, parent);
+        service.notifyComment(post, reply, parent, LECTURER);
 
         verify(notifications, times(1)).save(any());
+    }
+
+    @Test
+    void studentCommentNotifiesOnlyThePostOwner() {
+        Post post = studentPost("SV-POST");
+        Comment comment = new Comment();
+        comment.setId(20L);
+        comment.setContent("Cảm ơn bạn đã chia sẻ.");
+
+        service.notifyComment(post, comment, null, STUDENT);
+
+        ArgumentCaptor<ForumNotification> captor = ArgumentCaptor.forClass(ForumNotification.class);
+        verify(notifications).save(captor.capture());
+        ForumNotification saved = captor.getValue();
+        assertEquals(ForumNotificationService.TYPE_POST_COMMENT, saved.getType());
+        assertEquals("SV-POST", saved.getRecipientCode());
+        assertEquals(STUDENT.code(), saved.getActorCode());
+        assertEquals(10L, saved.getPostId());
+        assertEquals(20L, saved.getCommentId());
+    }
+
+    @Test
+    void studentReplyNotifiesCommentOwnerOnceWhenTheyAlsoOwnThePost() {
+        Post post = studentPost("SV-POST");
+        Comment parent = new Comment();
+        parent.setAuthorRole("student");
+        parent.setAuthorId("sv-post");
+        Comment reply = new Comment();
+        reply.setId(21L);
+
+        service.notifyComment(post, reply, parent, STUDENT);
+
+        ArgumentCaptor<ForumNotification> captor = ArgumentCaptor.forClass(ForumNotification.class);
+        verify(notifications).save(captor.capture());
+        assertEquals(ForumNotificationService.TYPE_COMMENT_REPLY, captor.getValue().getType());
+        assertEquals(21L, captor.getValue().getCommentId());
+    }
+
+    @Test
+    void replyOnLecturerPostStillNotifiesTheStudentCommentOwner() {
+        Post post = studentPost("GV-POST");
+        post.setAuthorRole("lecturer");
+        Comment parent = new Comment();
+        parent.setAuthorRole("student");
+        parent.setAuthorId("SV-COMMENT");
+
+        service.notifyComment(post, new Comment(), parent, STUDENT);
+
+        ArgumentCaptor<ForumNotification> captor = ArgumentCaptor.forClass(ForumNotification.class);
+        verify(notifications).save(captor.capture());
+        assertEquals("SV-COMMENT", captor.getValue().getRecipientCode());
+        assertEquals(ForumNotificationService.TYPE_COMMENT_REPLY, captor.getValue().getType());
+    }
+
+    @Test
+    void likingAndReplyingToOwnContentDoesNotNotifyTheActor() {
+        Post post = studentPost(STUDENT.code());
+        Comment parent = new Comment();
+        parent.setAuthorRole("student");
+        parent.setAuthorId("sv-001");
+
+        service.notifyPostLike(post, STUDENT);
+        service.notifyComment(post, new Comment(), parent, STUDENT);
+
+        verify(notifications, never()).save(any());
+    }
+
+    @Test
+    void postLikeNotifiesTheOwnerAndRepeatingTheLikeDoesNotCreateAnotherNotification() {
+        Post post = studentPost("SV-POST");
+        when(notifications.existsByTypeAndPostIdAndActorCodeAndActorRole(
+                ForumNotificationService.TYPE_POST_LIKE, 10L, STUDENT.code(), STUDENT.role()))
+                .thenReturn(false, true);
+
+        service.notifyPostLike(post, STUDENT);
+        service.notifyPostLike(post, STUDENT);
+
+        ArgumentCaptor<ForumNotification> captor = ArgumentCaptor.forClass(ForumNotification.class);
+        verify(notifications).save(captor.capture());
+        ForumNotification saved = captor.getValue();
+        assertEquals(ForumNotificationService.TYPE_POST_LIKE, saved.getType());
+        assertEquals("SV-POST", saved.getRecipientCode());
+        assertEquals(10L, saved.getPostId());
+        assertNull(saved.getCommentId());
+    }
+
+    private static Post studentPost(String authorCode) {
+        Post post = new Post();
+        post.setId(10L);
+        post.setTitle("Thiết kế phần mềm");
+        post.setAuthorRole("student");
+        post.setAuthorId(authorCode);
+        return post;
     }
 
     @Test

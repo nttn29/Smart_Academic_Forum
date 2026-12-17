@@ -111,6 +111,11 @@ public class AiCopilotService {
         return chatService.chatWithAttachment(message, attachment, history, currentSettings());
     }
 
+    public ChatResponse chatWithLibrary(String message, List<String> history, String attachmentContext,
+            AiLibrarySearchService.Result search) {
+        return chatService.chatWithLibrary(message, history, attachmentContext, search, currentSettings());
+    }
+
     private GeminiSettings currentSettings() {
         return new GeminiSettings(apiKey, model, temperature, maxOutputTokens, summaryCachePath, summaryInputChars, apiUrl, apiFormat);
     }

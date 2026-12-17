@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.example.demo.chat.auth.ChatTokenService;
 import com.example.demo.chat.model.ChatGroup;
+import com.example.demo.chat.model.ChatGroupInvitation;
+import com.example.demo.chat.model.ChatGroupInvitation.RecipientRole;
 import com.example.demo.chat.model.ChatMessage;
 import com.example.demo.chat.repository.*;
 import com.example.demo.chat.service.ChatService;
@@ -24,12 +26,13 @@ class ChatServiceTest {
     private final StudentRepository students = mock(StudentRepository.class);
     private final ChatGroupRepository groups = mock(ChatGroupRepository.class);
     private final ChatMemberRepository members = mock(ChatMemberRepository.class);
+    private final ChatGroupInvitationRepository invitations = mock(ChatGroupInvitationRepository.class);
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final ChatAttachmentRepository attachments = mock(ChatAttachmentRepository.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final UserAccountService accounts = mock(UserAccountService.class);
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
-    private final ChatService chat = new ChatService(tokens, students, groups, members, messages, attachments, events,
+    private final ChatService chat = new ChatService(tokens, students, groups, members, invitations, messages, attachments, events,
             accounts, jdbc);
 
     @org.junit.jupiter.api.BeforeEach void activeAccount() { when(students.findById(7L)).thenReturn(Optional.of(student())); }
@@ -99,11 +102,56 @@ class ChatServiceTest {
         when(groups.findAll()).thenReturn(List.of(privateGroup));
         assertTrue(chat.list(student()).isEmpty());
         when(groups.findByInviteToken(privateGroup.inviteToken)).thenReturn(Optional.of(privateGroup));
+        assertEquals(21L, chat.previewInvite(privateGroup.inviteToken).groupId());
+        verify(members, never()).save(any());
         var joined = chat.joinByInvite(privateGroup.inviteToken, student());
         assertEquals(21L, joined.id());
         verify(members).save(any());
         String wrongCase = "A" + privateGroup.inviteToken.substring(1);
         when(groups.findByInviteToken(wrongCase)).thenReturn(Optional.of(privateGroup));
         assertThrows(ResponseStatusException.class, () -> chat.joinByInvite(wrongCase, student()));
+    }
+
+    @Test void privateMembershipRequiresTheInvitedStudentsAcceptance() {
+        Student owner = student();
+        Student recipient = new Student();
+        recipient.setId(13L);
+        recipient.setIsActive(true);
+        ChatGroup group = new ChatGroup();
+        group.id = 21L;
+        group.creator = owner;
+        when(groups.findWithLockById(group.id)).thenReturn(Optional.of(group));
+        when(students.findByStudentId("S13")).thenReturn(Optional.of(recipient));
+
+        chat.invite(group.id, owner, "S13");
+        var queued = org.mockito.ArgumentCaptor.forClass(ChatGroupInvitation.class);
+        verify(invitations).save(queued.capture());
+        assertEquals(recipient.getId(), queued.getValue().recipientId);
+        assertEquals(RecipientRole.STUDENT, queued.getValue().recipientRole);
+        verify(members, never()).save(any());
+        assertThrows(ResponseStatusException.class, () -> chat.acceptStudentInvitation(group.id, owner));
+        verify(members, never()).save(any());
+
+        when(invitations.findByGroupIdAndRecipientIdAndRecipientRole(group.id, recipient.getId(), RecipientRole.STUDENT))
+                .thenReturn(Optional.of(queued.getValue()));
+        chat.invite(group.id, owner, "S13");
+        verify(invitations, times(1)).save(any());
+        chat.acceptStudentInvitation(group.id, recipient);
+        verify(members).save(argThat(member -> member.student == recipient && member.group == group));
+        verify(invitations).delete(queued.getValue());
+    }
+
+    @Test void decliningAnInvitationDoesNotCreateAMembership() {
+        ChatGroup group = new ChatGroup();
+        group.id = 21L;
+        ChatGroupInvitation invitation = new ChatGroupInvitation();
+        when(groups.findWithLockById(group.id)).thenReturn(Optional.of(group));
+        when(invitations.findByGroupIdAndRecipientIdAndRecipientRole(group.id, 13L, RecipientRole.STUDENT))
+                .thenReturn(Optional.of(invitation));
+
+        chat.declineInvitation(group.id, 13L, RecipientRole.STUDENT);
+
+        verify(invitations).delete(invitation);
+        verify(members, never()).save(any());
     }
 }

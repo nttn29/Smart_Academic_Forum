@@ -109,7 +109,17 @@ class ChatRealtimeIntegrationTest {
         assertEquals(401, call("GET", "/api/groups/" + id + "/messages", null, null).statusCode());
         assertEquals(401, call("GET", "/api/groups/" + id + "/messages", a + "x", null).statusCode());
         assertEquals(200, call("POST", "/api/groups/" + id + "/members/CHAT_B", a, null).statusCode());
+        assertEquals(403, call("GET", "/api/groups/" + id + "/messages", b, null).statusCode());
+        assertEquals(id, mapper.readTree(call("GET", "/api/groups/invitations", b, null).body()).get(0).path("groupId").asLong());
+        assertEquals(0, mapper.readTree(call("GET", "/api/groups/invitations", c, null).body()).size());
+        assertEquals(404, call("POST", "/api/groups/" + id + "/invitations/accept", c, null).statusCode());
+        assertEquals(200, call("POST", "/api/groups/" + id + "/invitations/accept", b, null).statusCode());
+        assertEquals(0, mapper.readTree(call("GET", "/api/groups/invitations", b, null).body()).size());
         assertEquals(403, call("POST", "/api/groups/" + id + "/join", c, null).statusCode());
+        assertEquals(403, call("GET", "/api/groups/" + id + "/messages", c, null).statusCode());
+        assertEquals(200, call("POST", "/api/groups/" + id + "/members/CHAT_C", a, null).statusCode());
+        assertEquals(204, call("DELETE", "/api/groups/" + id + "/invitations", c, null).statusCode());
+        assertEquals(404, call("POST", "/api/groups/" + id + "/invitations/accept", c, null).statusCode());
         assertEquals(403, call("GET", "/api/groups/" + id + "/messages", c, null).statusCode());
 
         StompListener listener = new StompListener();
@@ -246,6 +256,9 @@ class ChatRealtimeIntegrationTest {
             long groupId = mapper.readTree(created.body()).path("id").asLong();
             assertEquals(403, call("GET", "/api/chat/lecturer-groups/" + groupId + "/messages", lecturerToken, null).statusCode());
             assertEquals(200, call("POST", "/api/groups/" + groupId + "/lecturers/" + lecturerAccountId, studentToken, null).statusCode());
+            assertEquals(403, call("GET", "/api/chat/lecturer-groups/" + groupId + "/messages", lecturerToken, null).statusCode());
+            assertEquals(groupId, mapper.readTree(call("GET", "/api/chat/lecturer-groups/invitations", lecturerToken, null).body()).get(0).path("groupId").asLong());
+            assertEquals(204, call("POST", "/api/chat/lecturer-groups/" + groupId + "/invitations/accept", lecturerToken, null).statusCode());
             assertEquals(groupId, mapper.readTree(call("GET", "/api/chat/lecturer-groups", lecturerToken, null).body()).get(0).path("id").asLong());
             lecturerSocket.sendText("SUBSCRIBE\nid:teacher-group\ndestination:/user/queue/groups/" + groupId + "\n\n\0", true).join();
             lecturerSocket.sendText("SUBSCRIBE\nid:teacher-revoked\ndestination:/user/queue/groups/" + groupId + "/revoked\n\n\0", true).join();
@@ -263,6 +276,22 @@ class ChatRealtimeIntegrationTest {
             assertEquals(204, call("DELETE", "/api/groups/" + groupId + "/lecturers/" + lecturerAccountId, studentToken, null).statusCode());
             assertTrue(lecturerListener.await("MESSAGE").contains("revoked"));
             assertEquals(403, call("GET", "/api/chat/lecturer-groups/" + groupId + "/messages", lecturerToken, null).statusCode());
+
+            var qrCreated = call("POST", "/api/chat/lecturer-groups", lecturerToken,
+                    "{\"name\":\"Nhóm QR\",\"code\":\"PAIRQR\",\"description\":\"Kiểm thử\",\"faculty\":\"CNTT\",\"isPublic\":false}");
+            assertEquals(201, qrCreated.statusCode(), qrCreated.body());
+            var qrPayload = mapper.readTree(qrCreated.body());
+            String qrToken = qrPayload.path("inviteToken").asText();
+            long qrGroupId = qrPayload.path("group").path("id").asLong();
+            String qrBody = "{\"inviteToken\":\"" + qrToken + "\"}";
+            var qrPreview = call("POST", "/api/groups/join-invite/preview", studentToken, qrBody);
+            assertEquals(200, qrPreview.statusCode(), qrPreview.body());
+            assertEquals(qrGroupId, mapper.readTree(qrPreview.body()).path("groupId").asLong());
+            assertEquals(400, call("POST", "/api/groups/join-invite", studentToken, qrBody).statusCode());
+            assertEquals(403, call("GET", "/api/groups/" + qrGroupId + "/messages", studentToken, null).statusCode());
+            assertEquals(200, call("POST", "/api/groups/join-invite", studentToken,
+                    "{\"inviteToken\":\"" + qrToken + "\",\"accepted\":true}").statusCode());
+            assertEquals(200, call("GET", "/api/groups/" + qrGroupId + "/messages", studentToken, null).statusCode());
         } finally {
             studentSocket.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
             lecturerSocket.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();

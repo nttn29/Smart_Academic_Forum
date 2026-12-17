@@ -13,9 +13,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class ForumVoteService {
     private final EntityManager entities;
     private final ForumVoteRepository votes;
-    public ForumVoteService(EntityManager entities, ForumVoteRepository votes) {
+    private final ForumNotificationService notifications;
+
+    public ForumVoteService(EntityManager entities, ForumVoteRepository votes, ForumNotificationService notifications) {
         this.entities = entities;
         this.votes = votes;
+        this.notifications = notifications;
     }
 
     private String actorKey(Account actor) {
@@ -48,6 +51,7 @@ public class ForumVoteService {
             vote.actorKey = actorKey(actor);
             votes.save(vote);
             count++;
+            if (post != null) notifications.notifyPostLike(post, actor);
         } else if (!liked && existing.isPresent()) {
             votes.delete(existing.get());
             count = Math.max(0, count - 1);
