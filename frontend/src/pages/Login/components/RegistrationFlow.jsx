@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import CustomSelect from '../../../components/common/CustomSelect';
 import { MIN_PASSWORD_LENGTH, PASSWORD_REQUIREMENTS, isNewPasswordValid } from '../../../utils/passwordPolicy';
 
@@ -41,6 +42,8 @@ export default function RegistrationFlow({ route, navigate }) {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState('');
@@ -159,8 +162,24 @@ export default function RegistrationFlow({ route, navigate }) {
             window.setTimeout(() => navigate('/login'), 1800);
           });
         }}>
-          <div className="dtu-form-group"><label className="dtu-label" htmlFor="new-password">Mật khẩu mới</label><input className="dtu-input dtu-plain-input" id="new-password" type="password" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={72} value={password} onChange={e => setPassword(e.target.value)} required /></div>
-          <div className="dtu-form-group"><label className="dtu-label" htmlFor="confirm-password">Xác nhận mật khẩu</label><input className="dtu-input dtu-plain-input" id="confirm-password" type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required /></div>
+          <div className="dtu-form-group">
+            <label className="dtu-label" htmlFor="new-password">Mật khẩu mới</label>
+            <div className="dtu-input-box">
+              <input className="dtu-input dtu-plain-input has-eye" id="new-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={72} value={password} onChange={e => setPassword(e.target.value)} required />
+              <button type="button" className="dtu-eye-btn" aria-label={showPassword ? 'Ẩn mật khẩu mới' : 'Hiện mật khẩu mới'} aria-controls="new-password" aria-pressed={showPassword} onClick={() => setShowPassword(previous => !previous)}>
+                {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+              </button>
+            </div>
+          </div>
+          <div className="dtu-form-group">
+            <label className="dtu-label" htmlFor="confirm-password">Xác nhận mật khẩu</label>
+            <div className="dtu-input-box">
+              <input className="dtu-input dtu-plain-input has-eye" id="confirm-password" type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required />
+              <button type="button" className="dtu-eye-btn" aria-label={showConfirmPassword ? 'Ẩn mật khẩu xác nhận' : 'Hiện mật khẩu xác nhận'} aria-controls="confirm-password" aria-pressed={showConfirmPassword} onClick={() => setShowConfirmPassword(previous => !previous)}>
+                {showConfirmPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+              </button>
+            </div>
+          </div>
           <button className="dtu-submit-btn" disabled={busy}>{busy ? 'Đang lưu...' : 'Hoàn tất và kích hoạt'}</button>
         </form>
       </>}
